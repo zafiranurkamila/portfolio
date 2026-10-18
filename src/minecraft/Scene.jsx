@@ -264,6 +264,9 @@ function wrap(g, text, maxW) {
   return lines
 }
 
+// cegah ligatur "fi"/"fl" (di Pixelify Sans "fi" tampil mirip huruf A)
+const noLig = (str) => String(str).replace(/f(?=[il])/g, 'f‌')
+
 function drawBoard(canvas, repo, lang, t) {
   const g = canvas.getContext('2d')
   const W = canvas.width
@@ -298,15 +301,15 @@ function drawBoard(canvas, repo, lang, t) {
   g.fillText(d.title, 36, 84)
   g.fillStyle = '#9fd3ff'
   g.font = '28px "Pixelify Sans"'
-  g.fillText(repo.name, 36, 136, W - 72)
+  g.fillText(noLig(repo.name), 36, 136, W - 72)
   g.fillStyle = '#e8e8e8'
   g.font = '27px "Pixelify Sans"'
-  wrap(g, d.desc, W - 72).slice(0, 6).forEach((l, i) => g.fillText(l, 36, 190 + i * 36))
+  wrap(g, d.desc, W - 72).slice(0, 6).forEach((l, i) => g.fillText(noLig(l), 36, 190 + i * 36))
   g.fillStyle = '#c6c6c6'
   g.font = '24px "Pixelify Sans"'
-  g.fillText(`${repo.language || ''}  ·  ${t.updated}: ${timeAgo(repo.pushedAt, lang)}`, 36, H - 70)
+  g.fillText(noLig(`${repo.language || ''}  ·  ${t.updated}: ${timeAgo(repo.pushedAt, lang)}`), 36, H - 70)
   g.fillStyle = '#ffd451'
-  const cta = `${t.clickDetail} ▶`
+  const cta = noLig(`${t.clickDetail} ▶`)
   g.fillText(cta, W - 36 - g.measureText(cta).width, H - 70)
 }
 

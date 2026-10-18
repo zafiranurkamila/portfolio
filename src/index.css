@@ -9,6 +9,9 @@
 @layer base {
   body {
     @apply bg-[#3b2a1d] font-mc text-ink antialiased;
+    /* matikan ligatur: di Pixelify Sans "fi" tampil mirip huruf A ("final" jadi aneh) */
+    font-variant-ligatures: none;
+    font-feature-settings: 'liga' 0, 'clig' 0;
     overflow: hidden;
   }
 }
