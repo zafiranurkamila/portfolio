@@ -6,7 +6,7 @@ import { generateWorld } from './world'
 import { Blocks, Plants } from './Blocks'
 import { Player, Villagers } from './People'
 import { repeatTexture, CUTAWAY, WIND } from './textures'
-import { Animals, Boats, WindStreaks, Warung, Clinic, Studio, RowBoat, Fisherman, Farmer } from './Life'
+import { Animals, Boats, WindStreaks, Warung, Clinic, Studio, RowBoat, Fisherman, Farmer, Family } from './Life'
 import { Person } from './Person'
 import { useMultiplayer, Peers } from './Multiplayer'
 import { rng } from './noise'
@@ -565,7 +565,7 @@ function Sea() {
 }
 
 // ——— Kamera: intro dari udara, lalu mengikuti Zafira ———
-function CameraRig({ playerRef, panelOpen, panelShift, controls, light, introActive, focus, wake, home }) {
+function CameraRig({ playerRef, panelOpen, panelShift, controls, light, introActive, focus, wake, home, story, speaker }) {
   const { camera, size } = useThree()
   const intro = useRef(0)
   const shift = useRef({ x: 0, y: 0 })
@@ -580,6 +580,18 @@ function CameraRig({ playerRef, panelOpen, panelShift, controls, light, introAct
   const freeLook = useRef(null) // posisi Zafira saat pengguna mulai menggeser pandangan
   const preUpdate = useMemo(() => new THREE.Vector3(), [])
   const wasWake = useRef(false)
+  const wasStory = useRef(false)
+
+  // cerita keluarga selesai → kamera kembali ke posisi biasa
+  useEffect(() => {
+    const c = controls.current
+    if (story || !wasStory.current || !c) return
+    wasStory.current = false
+    const dist = narrow ? 44 : 34
+    saved.current = new THREE.Vector3(dist * 0.55, dist * 0.62, dist * 0.55)
+    returning.current = 1.6
+    c.enabled = true
+  }, [story, controls, narrow])
 
   // adegan selesai → kamera meluncur keluar rumah ke posisi biasa
   useEffect(() => {
@@ -631,6 +643,35 @@ function CameraRig({ playerRef, panelOpen, panelShift, controls, light, introAct
       c.minDistance = 0.5
       intro.current = 1
       wasWake.current = true
+    } else if (story && home) {
+      // cerita keluarga: kamera menghadap orang yang sedang bicara,
+      // berdiri di seberangnya (di dalam ruang tamu) lalu bergeser tiap ganti kalimat
+      const SEAT = { mama: home.mama, zulfa: home.zulfa, zahra: home.zahra }
+      const who = SEAT[speaker]
+      const sx = who ? who[0] : p.position.x
+      const sz = who ? who[1] : p.position.z
+      const [rx, rz] = home.rug
+      let ux = rx - sx
+      let uz = rz - sz
+      const len = Math.hypot(ux, uz) || 1
+      ux /= len
+      uz /= len
+      // 3,2 blok di seberang karpet + sedikit geser ke samping (supaya tidak terhalang)
+      let gx = rx + ux * 3.2 - uz * 1.0
+      let gz = rz + uz * 3.2 + ux * 1.0
+      // tetap di dalam dinding rumah
+      const lim = home.half - 0.45
+      gx = Math.max(home.x - lim, Math.min(home.x + lim, gx))
+      gz = Math.max(home.z - lim, Math.min(home.z + lim, gz))
+      goal.set(gx, 2.55, gz)
+      const k = 1 - Math.exp(-dt * 2.4)
+      camera.position.lerp(goal, k)
+      // bidik antara yang bicara & karpet: wajahnya jelas, yang lain tetap kelihatan
+      c.target.lerp(tmp.set(sx * 0.62 + rx * 0.38, 1.5, sz * 0.62 + rz * 0.38), k)
+      c.enabled = false
+      c.minDistance = 0.3
+      intro.current = 1
+      wasStory.current = true
     } else if (introActive) {
       // saat perkenalan: kamera berputar pelan mengelilingi desa
       orbit.current += dt * 0.07
@@ -802,7 +843,7 @@ function TargetMarker({ marker, world }) {
 export default function Scene({
   labels, hovered, setHovered, onSelect, command, bubble, onEnter, onNearDoor, onManualMove,
   onGroundClick, onAvatarClick, panelOpen, panelShift, marker, introActive, focusId, onPaper,
-  repo, lang, t, sound, onTalk, onApproach, timeMode = 'pagi', wake, onWakeDone, onDialog, onOrder, onAte, onNurse, onPhotographer, captureRef, onBoard, onRideDone, onRideState, multiplayer, onOnline,
+  repo, lang, t, sound, onTalk, onApproach, timeMode = 'pagi', wake, onWakeDone, onDialog, onOrder, onAte, onNurse, onPhotographer, onFamily, story, speaker, captureRef, onBoard, onRideDone, onRideState, multiplayer, onOnline,
 }) {
   const world = useMemo(() => generateWorld(), [])
   const controls = useRef()
@@ -916,6 +957,9 @@ export default function Scene({
       <MultiplayerLayer enabled={multiplayer} playerRef={playerRef} t={t} onCount={onOnline} />
       <PhotoCapture captureRef={captureRef} studio={world.studio} playerRef={playerRef} />
       {world.home && <ZafiraHome world={world} home={world.home} label={t.homeLabel} />}
+      {world.home && (
+        <Family home={world.home} names={t.family.members} consumed={consumed} Person={Person} onFamily={onFamily} />
+      )}
       {world.stations.filter((s) => s.desk).map((s) => (
         <Desk key={s.id} s={s} lit={focusId === s.id} onPaper={onPaper} consumed={consumed} />
       ))}
@@ -958,7 +1002,7 @@ export default function Scene({
         minPolarAngle={0.2}
         maxPolarAngle={1.3}
       />
-      <CameraRig playerRef={playerRef} panelOpen={panelOpen} panelShift={panelShift} controls={controls} light={light} introActive={introActive} wake={wake} home={world.home} focus={world.stations.find((s) => s.id === focusId && s.id !== 'home') || null} />
+      <CameraRig playerRef={playerRef} panelOpen={panelOpen} panelShift={panelShift} controls={controls} light={light} introActive={introActive} wake={wake} home={world.home} story={story} speaker={speaker} focus={world.stations.find((s) => s.id === focusId && s.id !== 'home') || null} />
     </>
   )
 }

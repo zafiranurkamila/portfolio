@@ -179,8 +179,22 @@ export function generateWorld() {
         return [p.x + x, p.z + z]
       }
       const rot = (-p.k * Math.PI) / 2
-      if (p.deco === 'home') home = { x: p.x, z: p.z, height: h, rot, tf, door: p.door, outside: p.outside }
-      else if (p.deco === 'puskesmas') {
+      if (p.deco === 'home') {
+        // ruang tamu: keluarga duduk melingkar menghadap karpet di tengah
+        home = {
+          x: p.x, z: p.z, height: h, rot, tf, half: p.half, door: p.door, outside: p.outside,
+          rug: tf(0.3, -0.3),
+          mama: tf(0.3, 1.3),
+          zulfa: tf(-1.5, -0.5),
+          zahra: tf(2.0, -0.5),
+          spot: tf(0.3, -2.0), // tempat Zafira berdiri saat cerita
+        }
+        // rumah bisa dimasuki: tombol "Masuk" muncul di depan pintu
+        stations.push({
+          id: 'home_zafira', x: p.x, z: p.z, height: h, half: p.half,
+          outside: p.outside, inside: p.inside, door: p.door, desk: null, game: true,
+        })
+      } else if (p.deco === 'puskesmas') {
         clinic = {
           x: p.x, z: p.z, height: h, rot, tf, half: p.half, door: p.door, outside: p.outside,
           nurse: tf(1.7, -p.half - 1.2),

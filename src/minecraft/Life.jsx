@@ -647,6 +647,93 @@ export function Studio({ s, name, consumed, Person, onPhotographer }) {
   )
 }
 
+// ——— Keluarga di ruang tamu rumah Zafira ———
+//  Mama, Zulfa (perawat), dan Zahra (fotografer) duduk mengelilingi karpet.
+//  Klik salah satu → Zafira masuk & cerita keluarga dimulai.
+const MAMA = { skin: '#e7b48f', hair: '#4a3324', shirt: '#7a5ea8', sleeve: '#7a5ea8', pants: '#3f3356', longHair: true, cheeks: '#e89a86' }
+const ZULFA_HOME = { skin: '#e7b48f', hair: '#2e1f17', shirt: '#9ad1e8', sleeve: '#9ad1e8', pants: '#3b5a73', longHair: true, cheeks: '#e89a86' }
+const ZAHRA_HOME = { skin: '#e7b48f', hair: '#3b2a1d', shirt: '#e8a0b8', sleeve: '#e8a0b8', pants: '#6b4a5a', longHair: true, cheeks: '#e89a86' }
+
+// satu anggota keluarga: duduk (lutut ditekuk) + tombol 💬 di atas kepala
+function Relative({ at, face, look, name, scale = 0.88, onTalk, extra, Person }) {
+  const still = useRef(false)
+  const [hover, setHover] = useState(false)
+  const { gl } = useThree()
+  const [x, z] = at
+  const rot = Math.atan2(face[0] - x, face[1] - z)
+  return (
+    <group position={[x, 0.5, z]} rotation-y={rot} scale={scale}>
+      {/* bantal duduk di lantai */}
+      <Part p={[0, 0.06, 0]} s={[0.7, 0.12, 0.7]} c="#d8b06a" />
+      <Person look={look} moving={still}>{extra}</Person>
+      <mesh
+        position={[0, 1.2, 0]}
+        onClick={onTalk}
+        onPointerOver={() => (gl.domElement.style.cursor = 'pointer')}
+        onPointerOut={() => (gl.domElement.style.cursor = 'grab')}
+      >
+        <boxGeometry args={[1.4, 2.4, 1.4]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <Html position={[0, 2.7, 0]} zIndexRange={[18, 8]}>
+        <button
+          className={`mc-talkbtn ${hover ? 'is-hot' : ''}`}
+          onClick={onTalk}
+          onPointerEnter={() => setHover(true)}
+          onPointerLeave={() => setHover(false)}
+          aria-label={name}
+        >
+          💬{hover && <span className="ml-1">{name}</span>}
+        </button>
+      </Html>
+    </group>
+  )
+}
+
+export function Family({ home, names, consumed, Person, onFamily }) {
+  const [rx, rz] = home.rug
+  const talk = (e) => {
+    e.stopPropagation()
+    consumed.current = performance.now()
+    onFamily(home.spot, home.rug)
+  }
+  return (
+    <>
+      {/* lampu ruang tamu: supaya wajah tetap terlihat waktu sore & malam */}
+      <pointLight position={[rx, 3.1, rz]} intensity={11} distance={9} decay={2} color="#ffd9a0" />
+      {/* karpet + meja rendah dengan teh */}
+      <mesh position={[rx, 0.515, rz]} rotation-x={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[2.6, 2.4]} />
+        <meshLambertMaterial color="#b4566e" />
+      </mesh>
+      <group position={[rx, 0.5, rz]}>
+        <Part p={[0, 0.34, 0]} s={[1.1, 0.08, 0.8]} c="#a9732f" />
+        {[[-0.45, -0.3], [0.45, -0.3], [-0.45, 0.3], [0.45, 0.3]].map(([dx, dz]) => (
+          <Part key={`${dx},${dz}`} p={[dx, 0.15, dz]} s={[0.08, 0.3, 0.08]} c="#7a5322" />
+        ))}
+        {/* gelas teh */}
+        {[-0.3, 0, 0.3].map((dx) => (
+          <Part key={dx} p={[dx, 0.44, 0]} s={[0.12, 0.14, 0.12]} c="#f2ead3" />
+        ))}
+      </group>
+
+      <Relative
+        at={home.mama} face={home.rug} look={MAMA} name={names.mama} onTalk={talk} scale={0.92} Person={Person}
+        extra={
+          <>
+            {/* kerudung: menutup atas & belakang kepala, wajah tetap terlihat */}
+            <Part p={[0, 2.03, 0]} s={[0.52, 0.14, 0.52]} c="#7a5ea8" />
+            <Part p={[0, 1.78, -0.24]} s={[0.52, 0.62, 0.1]} c="#7a5ea8" />
+          </>
+        }
+      />
+      <Relative at={home.zulfa} face={home.rug} look={ZULFA_HOME} name={names.zulfa} onTalk={talk} Person={Person} />
+      <Relative at={home.zahra} face={home.rug} look={ZAHRA_HOME} name={names.zahra} onTalk={talk} Person={Person}
+        extra={<Part p={[0, 1.05, 0.2]} s={[0.26, 0.18, 0.12]} c="#1d1d21" /> /* kamera di leher */} />
+    </>
+  )
+}
+
 // ——— perahu dayung di dermaga (dipakai Zafira untuk keliling pulau) ———
 // posisi perahu diperbarui oleh Player saat sedang naik
 export const ROWBOAT = { x: 0, z: 0, rot: 0, riding: false, ready: false }

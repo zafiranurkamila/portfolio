@@ -142,6 +142,139 @@ function Dialog({ text, name = 'Zafira', t, onEnd }) {
   )
 }
 
+// =====================================================================
+//  Cerita keluarga di rumah: adegan panjang yang dibaca satu per satu.
+//  Klik / Enter / Spasi = lanjut · tombol Lewati atau Esc = keluar.
+// =====================================================================
+function Story({ scenes, f, onDone, onSpeaker }) {
+  const [i, setI] = useState(0)
+  const [shown, setShown] = useState(0)
+  const scene = scenes[i]
+  const text = scene.text
+  // kamera mengikuti siapa yang sedang bicara
+  const speak = useRef(onSpeaker)
+  speak.current = onSpeaker
+  useEffect(() => {
+    speak.current?.(scene.who)
+  }, [scene.who])
+  const typing = shown < text.length
+  const last = i === scenes.length - 1
+
+  // mesin ketik
+  useEffect(() => {
+    if (!typing) return
+    const id = setTimeout(() => {
+      if (text[shown] !== ' ') typeSound()
+      setShown((n) => n + 1)
+    }, 28)
+    return () => clearTimeout(id)
+  }, [shown, typing, text])
+
+  const next = useCallback(() => {
+    if (typing) {
+      setShown(text.length)
+      return
+    }
+    if (last) onDone()
+    else {
+      setI((n) => n + 1)
+      setShown(0)
+    }
+  }, [typing, text, last, onDone])
+
+  useEffect(() => {
+    const on = (e) => {
+      if (e.target.closest?.('input, textarea')) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onDone()
+      } else if (e.key === 'Enter' || e.key === ' ' || e.key === 'e' || e.key === 'E') {
+        e.preventDefault()
+        next()
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [next, onDone])
+
+  return (
+    <div className="fixed inset-0 z-[52] cursor-pointer" onClick={next}>
+      {/* judul adegan: pita gelap di atas layar */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 px-4 py-3 text-center"
+        style={{ background: 'linear-gradient(to bottom, rgba(0,0,0,.85), rgba(0,0,0,0))' }}
+      >
+        <div className="font-pixel text-[10px] text-[#ffd451] [text-shadow:2px_2px_0_#000]">{f.title}</div>
+        <div className="text-[15px] text-white [text-shadow:2px_2px_0_#000]">{f.subtitle}</div>
+      </div>
+
+      <div className="mc-dialogbar absolute inset-x-0 bottom-0">
+        <div className="mx-auto max-w-3xl px-6 pb-6 pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="mc-dialog-name">{f.members[scene.who]}</div>
+            <div className="shrink-0 text-[13px] text-[#7a4e22]">
+              {i + 1} / {scenes.length}
+            </div>
+          </div>
+          <div className="mc-dialog-line !mx-0" />
+          <p className="mt-3 min-h-[76px] text-[19px] leading-snug text-[#3a2410] md:text-[23px]">
+            {text.slice(0, shown)}
+            {typing && <span className="mc-caret">▌</span>}
+          </p>
+          {/* bar kemajuan cerita */}
+          <div className="mt-1 h-1.5 w-full border border-[#7a4e22]/40 bg-[#e3cfa6]">
+            <div
+              className="h-full bg-[#7a4e22] transition-[width] duration-200"
+              style={{ width: `${((i + (typing ? 0 : 1)) / scenes.length) * 100}%` }}
+            />
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+            <button
+              className="mc-btn !py-1 !text-[15px]"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDone()
+              }}
+            >
+              {f.skip} ⏭ <span className="hidden opacity-70 sm:inline">[Esc]</span>
+            </button>
+            <button
+              className="mc-btn !py-1 !text-[16px]"
+              onClick={(e) => {
+                e.stopPropagation()
+                next()
+              }}
+            >
+              {typing ? '⏩' : last ? `${f.close} ✔` : `${f.next} ▶`}
+              <span className="hidden opacity-70 sm:inline"> [E]</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Tawaran menyalakan siang kalau pengunjung datang saat malam
+function DarkNotice({ t, onYes, onNo }) {
+  return (
+    <div className="fixed inset-0 z-[46] flex items-center justify-center bg-black/55 p-4">
+      <div className="mc-pop w-full max-w-sm border-2 border-black bg-[#c6c6c6] p-4 text-center shadow-[4px_4px_0_#3f3f3f]">
+        <div className="font-pixel text-[11px] text-[#3f3f3f]">🌙 {t.dark.title}</div>
+        <p className="mt-3 text-[16px] leading-snug text-[#3a3a3a]">{t.dark.text}</p>
+        <div className="mt-4 flex flex-col gap-2">
+          <button className="mc-btn !py-2 !text-[18px]" onClick={onYes} autoFocus>
+            ☀️ {t.dark.yes}
+          </button>
+          <button className="mc-btn !py-1 !text-[15px]" onClick={onNo}>
+            {t.dark.no}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // Foto polaroid hasil jepretan Zahra (bisa diunduh)
 function Polaroid({ url, t, onClose }) {
   const date = new Date().toLocaleDateString(t.studio.locale, { day: 'numeric', month: 'long', year: 'numeric' })
@@ -235,6 +368,9 @@ export default function MinecraftWorld() {
   const [ready, setReady] = useState(false)
   const [phase, setPhase] = useState('loading') // loading → intro → play
   const [dialog, setDialog] = useState(null) // kotak dialog bawah (adegan)
+  const [story, setStory] = useState(false) // cerita keluarga di rumah
+  const [speaker, setSpeaker] = useState('mama') // yang sedang bicara di adegan cerita
+  const [askDark, setAskDark] = useState(false) // tawaran menyalakan siang saat malam
   const [ride, setRide] = useState({ riding: false, nearDock: false }) // status naik perahu
   const [online, setOnline] = useState(0) // jumlah pengunjung yang sedang online
   // mode waktu awal mengikuti jam pengunjung
@@ -252,7 +388,12 @@ export default function MinecraftWorld() {
 
   const labels = t.stations
   const labelMap = useMemo(
-    () => ({ ...Object.fromEntries(STATION_IDS.map((id, i) => [id, labels[i]])), now: t.nowTitle, ...t.games }),
+    () => ({
+      ...Object.fromEntries(STATION_IDS.map((id, i) => [id, labels[i]])),
+      now: t.nowTitle,
+      home_zafira: t.homeLabel,
+      ...t.games,
+    }),
     [labels, t],
   )
   const [repos, setRepos] = useState(null)
@@ -274,6 +415,16 @@ export default function MinecraftWorld() {
     document.addEventListener('pointerdown', on)
     return () => document.removeEventListener('pointerdown', on)
   }, [])
+
+  // datang saat malam → tawarkan menyalakan siang (sekali saja)
+  const darkAsked = useRef(false)
+  useEffect(() => {
+    if (phase !== 'play' || darkAsked.current) return
+    if (timeMode !== 'malam') return
+    darkAsked.current = true
+    const id = setTimeout(() => setAskDark(true), 1200)
+    return () => clearTimeout(id)
+  }, [phase, timeMode])
 
   // pesan chat sambutan (ganti saat bahasa diganti)
   useEffect(() => {
@@ -321,7 +472,7 @@ export default function MinecraftWorld() {
       questsRef.current = next
       setQuests(next)
       saveQuests(next)
-      const label = ['talk', 'eat', 'ekg', 'photo', 'boat'].includes(id) ? t.q[id] : labelMap[id]
+      const label = ['talk', 'eat', 'ekg', 'photo', 'boat', 'family'].includes(id) ? t.q[id] : labelMap[id]
       pushToast({ icon: id.startsWith('game_') ? 'ore_diamond' : 'glow', title: t.q.done, text: label })
       if (sound) advancementSound()
       const exploreDone = EXPLORE_QUESTS.every((q) => next.has(q))
@@ -339,6 +490,14 @@ export default function MinecraftWorld() {
   // Zafira sudah masuk ke dalam bangunan → buka panelnya
   const onEnter = useCallback(
     (id) => {
+      if (id === 'home_zafira') {
+        // sudah sampai di ruang tamu → cerita keluarga dimulai
+        setActive('home')
+        setTarget('home')
+        setStory(true)
+        if (sound) clickSound()
+        return
+      }
       if (id === 'now' || id.startsWith('game_')) {
         // panggung & game: tidak masuk ruangan, langsung tampilkan panelnya
         setActive(id)
@@ -522,6 +681,16 @@ export default function MinecraftWorld() {
               const [first, ...rest] = t.studio.lines.map((text) => ({ text, name: t.studio.photographer }))
               setDialog({ ...first, rest, onDone: takePhoto, n: Math.random() })
             }}
+            onFamily={(to, face) => {
+              // klik keluarga di ruang tamu → Zafira menghampiri, lalu cerita dimulai
+              clearTimeout(panelTimer.current)
+              setFocusId(null)
+              setActive('home')
+              setCommand({ type: 'move', to, face, run: true, n: Math.random() })
+              setTimeout(() => setStory(true), 900)
+            }}
+            story={story}
+            speaker={speaker}
             onNurse={(to, face) => {
               // Zafira menghampiri Zulfa, lalu Zulfa menjelaskan EKG lewat dialog bawah
               clearTimeout(panelTimer.current)
@@ -550,7 +719,7 @@ export default function MinecraftWorld() {
       </Canvas>
 
       {/* logo + splash */}
-      <header className={`pointer-events-none fixed left-3 top-3 z-20 transition-opacity duration-500 md:left-5 md:top-4 ${playing ? '' : 'opacity-0'}`}>
+      <header className={`pointer-events-none fixed left-3 top-3 z-20 transition-opacity duration-500 md:left-5 md:top-4 ${playing && !story ? '' : 'opacity-0'}`}>
         {/* HP: nama dipecah 2 baris (ZAFIRA / NUR KAMILA) supaya tidak menabrak tombol */}
         <h1 className="mc-logo">
           <span className="block md:inline">{profile.name.split(' ')[0].toUpperCase()}</span>{' '}
@@ -595,7 +764,7 @@ export default function MinecraftWorld() {
       )}
 
       {/* sedang naik perahu: petunjuk kemudi + tombol turun di dermaga */}
-      {playing && ride.riding && !dialog && (
+      {playing && ride.riding && !dialog && !story && (
         <div className="fixed inset-x-0 bottom-[104px] z-40 flex flex-col items-center gap-2 px-3">
           {ride.nearDock && (
             <button className="mc-btn mc-pop !px-5 !text-[18px]" onClick={() => setCommand({ type: 'unboard', n: Math.random() })}>
@@ -608,14 +777,14 @@ export default function MinecraftWorld() {
         </div>
       )}
 
-      {playing && !panelOpen && !nearDoor && !focusId && !dialog && !ride.riding && (
+      {playing && !panelOpen && !nearDoor && !focusId && !dialog && !story && !ride.riding && (
         <div className="pointer-events-none fixed inset-x-0 bottom-[112px] z-10 px-4 text-center text-[15px] text-white [text-shadow:2px_2px_0_#3f3f3f]">
           {isTouch ? t.hintTouch : t.hint}
         </div>
       )}
 
       {/* tombol masuk saat Zafira berdiri di depan pintu */}
-      {playing && !panelOpen && nearDoor && !focusId && (
+      {playing && !panelOpen && nearDoor && !focusId && !story && (
         <div className="fixed inset-x-0 bottom-[104px] z-40 flex justify-center">
           <button className="mc-btn mc-pop !px-5 !text-[18px]" onClick={() => select(nearDoor)}>
             {nearDoor.startsWith('game_') ? `🎮 ${t.play}` : `🚪 ${t.enter}`}: {labelMap[nearDoor]} <span className="hidden opacity-70 sm:inline">[E]</span>
@@ -623,7 +792,7 @@ export default function MinecraftWorld() {
         </div>
       )}
 
-      {playing && !dialog && (
+      {playing && !dialog && !story && (
         <QuestLog
           done={quests}
           t={t}
@@ -634,11 +803,36 @@ export default function MinecraftWorld() {
               ? orderNoodles()
               : id === 'boat'
                 ? setCommand({ type: 'boat', n: Math.random() })
-                : select(id === 'now' ? 'home' : id)
+                : id === 'family'
+                  ? select('home_zafira')
+                  : select(id === 'now' ? 'home' : id)
           }
         />
       )}
       {showComplete && <QuestComplete t={t} onClose={() => setShowComplete(false)} />}
+
+      {playing && askDark && (
+        <DarkNotice
+          t={t}
+          onYes={() => {
+            setTimeMode('pagi')
+            setAskDark(false)
+          }}
+          onNo={() => setAskDark(false)}
+        />
+      )}
+
+      {story && (
+        <Story
+          scenes={t.family.scenes}
+          f={t.family}
+          onSpeaker={setSpeaker}
+          onDone={() => {
+            setStory(false)
+            completeQuest('family')
+          }}
+        />
+      )}
 
       {dialog && (
         <Dialog
@@ -659,7 +853,7 @@ export default function MinecraftWorld() {
         />
       )}
 
-      {!dialog && <Chat lines={chat} />}
+      {!dialog && !story && <Chat lines={chat} />}
       {flash && <div className="mc-flash pointer-events-none fixed inset-0 z-[60]" />}
       {photo && <Polaroid url={photo} t={t} onClose={() => setPhoto(null)} />}
       <Toasts toasts={toasts} />
@@ -678,7 +872,7 @@ export default function MinecraftWorld() {
         />
       )}
 
-      {playing && !dialog && <Hotbar active={target} labels={labels} onSelect={select} />}
+      {playing && !dialog && !story && <Hotbar active={target} labels={labels} onSelect={select} />}
       {phase === 'intro' && <Intro t={t} onDone={() => setPhase('wake')} />}
       {phase === 'wake' && (
         <button className="mc-btn fixed bottom-6 right-4 z-40" onClick={() => setPhase('play')}>
