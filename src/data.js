@@ -13,20 +13,29 @@ export const profile = {
   linkedin: 'https://www.linkedin.com/in/zafiranurkamila',
   photo: '/images/profile.jpeg',
   summary:
-    'Individu yang berorientasi pada teknologi dengan latar belakang pendidikan vokasi di bidang teknik jaringan dan akses telekomunikasi, serta saat ini sedang menempuh studi di bidang Informatika. Memiliki keahlian dalam analisis data (Excel tingkat lanjut), perangkat CRM, pengembangan *front-end* (HTML, CSS, JavaScript), desain UI, pemrograman *back-end* (PHP & MySQL), pengembangan web berbasis AI, serta mahir dalam pemrograman Java dan Golang. Memiliki semangat tinggi untuk menerapkan teknologi dalam memecahkan masalah nyata dan meningkatkan pengalaman pengguna.',
+    'Mahasiswa Informatika Telkom University dengan latar belakang vokasi di teknik jaringan dan akses telekomunikasi. Pernah magang sebagai Quality Assurance Engineer dan IT Digital Platforms di XLSMART, menulis uji otomatis dengan Katalon Studio. Terbiasa membangun aplikasi dari ujung ke ujung: front-end React/Flutter, back-end Spring Boot & Laravel, basis data MySQL/PostgreSQL, sampai model machine learning dan computer vision. Sedang mengerjakan Tugas Akhir tentang lokalisasi PVC dari sinyal EKG 12-lead. Paling senang kalau teknologi yang dibuat benar-benar dipakai orang dan tidak bikin mereka kesal.',
   summaryEn:
-    'Tech-driven individual with a vocational background in network engineering and telecommunications access, currently pursuing a degree in Informatics. Skilled in data analysis (Advanced Excel), CRM tools, front-end development (HTML, CSS, JavaScript), UI design, back-end programming (PHP & MySQL), web development using AI, and proficient in Java and Golang programming. Passionate about applying technology to solve real-world problems and enhance user experience.',
+    'Informatics student at Telkom University with a vocational background in network and telecommunications access engineering. Interned at XLSMART as a Quality Assurance Engineer and in IT Digital Platforms, writing automated tests with Katalon Studio. Comfortable building applications end to end: React/Flutter front-ends, Spring Boot and Laravel back-ends, MySQL/PostgreSQL databases, and machine learning and computer vision models. Currently working on a final project on localizing PVCs from 12-lead ECG signals. Happiest when the technology actually gets used and does not frustrate the people using it.',
 }
 
 export const stats = [
-  { n: 30, suffix: '+', label: 'Repository GitHub', labelEn: 'GitHub repos' },
+  { n: 40, suffix: '+', label: 'Repository GitHub', labelEn: 'GitHub repos' },
+  { n: 9, suffix: '', label: 'Sertifikasi', labelEn: 'Certifications' },
   { n: 3, suffix: '', label: 'Juara kompetisi', labelEn: 'Competition wins' },
-  { n: 5, suffix: '+', label: 'Sertifikasi', labelEn: 'Certifications' },
 ]
 
 export const projects = [
   {
     idx: '01',
+    name: 'VoKas',
+    desc: 'Asisten pembukuan untuk pedagang kecil: cukup bicara, AI mengubahnya jadi catatan pemasukan & pengeluaran. Ada laporan PDF/Excel, notifikasi QRIS BRI, dan Rapor Kesiapan KUR. Dibuat Tim Outthink untuk BRImo Business Challenge 2026.',
+    descEn: 'A bookkeeping assistant for small traders: just speak, and AI turns it into income and expense records. Includes PDF/Excel reports, BRI QRIS notifications, and a KUR Readiness Score. Built by Team Outthink for the BRImo Business Challenge 2026.',
+    tags: 'Flutter · Spring Boot · Gemini · Supabase',
+    image: '/images/vokas.jpg',
+    link: 'https://vokas-4e7cc.web.app',
+  },
+  {
+    idx: '02',
     name: 'Woundify',
     desc: 'Aplikasi digital health full-stack untuk mendeteksi bakteri & menilai risiko infeksi luka diabetes. Memakai klasifikasi RandomForest, Gemini Vision OCR, dan pemetaan wabah epidemiologi.',
     descEn: 'Full-stack digital health app to detect bacteria & assess diabetic wound infection risk. Uses RandomForest classification, Gemini Vision OCR, and epidemiological outbreak mapping.',
@@ -35,7 +44,52 @@ export const projects = [
     link: 'https://github.com/zafiranurkamila/woundify',
   },
   {
-    idx: '02',
+    idx: '03',
+    name: 'Peta Guncangan',
+    desc: 'Dashboard visualisasi interaktif 2.373 gempa Indonesia 2024–2026 dari katalog USGS. Bola bumi digambar sendiri di canvas, empat chart, filter wilayah/tahun/magnitudo, dan narasi yang dihitung ulang mengikuti filter.',
+    descEn: 'Interactive dashboard of 2,373 Indonesian earthquakes 2024–2026 from the USGS catalog. A hand-drawn canvas globe, four charts, region/year/magnitude filters, and insight text recomputed per filter.',
+    tags: 'JavaScript · Chart.js · Canvas 2D',
+    image: '/images/peta-guncangan.jpg',
+    link: 'https://peta-guncangan-kelompok5.vercel.app',
+  },
+  {
+    idx: '04',
+    name: 'Stok Unair Store',
+    desc: 'Sistem informasi stok merchandise menggantikan pencatatan manual: barang masuk, pindah display, terjual, rusak, dan stok opname, lengkap dengan riwayat, export Excel, dan kunci baris supaya stok tidak kacau saat dua staff input bersamaan.',
+    descEn: 'A merchandise stock system replacing paper records: goods in, moves to display, sales, damage, and stock opname, with full history, Excel export, and row locking so numbers stay correct when two staff enter data at once.',
+    tags: 'React · Spring Boot · PostgreSQL · JWT',
+    image: '/images/unairstore.jpg',
+    link: 'https://unairstore-stok.vercel.app',
+  },
+  {
+    idx: '05',
+    name: 'Pix2Pix from Scratch',
+    desc: 'Conditional GAN (U-Net + PatchGAN) dibangun dari nol dengan PyTorch untuk mengubah label map jadi foto fasad bangunan. Lima konfigurasi dilatih 200 epoch dan dibandingkan lewat L1, PSNR, SSIM, dan ketajaman.',
+    descEn: 'A conditional GAN (U-Net + PatchGAN) built from scratch in PyTorch, turning label maps into building facade photos. Five configurations trained for 200 epochs and compared on L1, PSNR, SSIM, and sharpness.',
+    tags: 'Python · PyTorch · GAN',
+    image: '/images/pix2pix.png',
+    link: 'https://github.com/zafiranurkamila/pix2pix-scratch',
+  },
+  {
+    idx: '06',
+    name: 'LoRA Kue Tradisional',
+    desc: 'Fine-tuning Stable Diffusion XL dengan LoRA supaya bisa menghasilkan gambar kue tradisional Indonesia (klepon, serabi, dadar gulung) yang bentuk dan teksturnya sesuai aslinya, dengan demo Gradio.',
+    descEn: 'Fine-tuning Stable Diffusion XL with LoRA so it can generate Indonesian traditional cakes (klepon, serabi, dadar gulung) with faithful shape and texture, served through a Gradio demo.',
+    tags: 'Python · Diffusers · LoRA · Gradio',
+    image: '/images/lora-kue.png',
+    link: 'https://github.com/zafiranurkamila/lora-kue-tradisional',
+  },
+  {
+    idx: '07',
+    name: 'Deteksi Artefak EKG',
+    desc: 'Aplikasi Flutter web yang menandai segmen artefak sinyal EKG (gerak, otot, drift baseline) per blok 2 detik, mendeteksi puncak R dengan Pan-Tompkins hanya di bagian bersih, lalu menghitung heart rate. Berjalan di browser, file tidak diunggah.',
+    descEn: 'A Flutter web app that flags ECG artefact segments (motion, muscle, baseline drift) in 2-second blocks, detects R peaks with Pan-Tompkins only on clean parts, then computes heart rate. Runs in the browser; files are never uploaded.',
+    tags: 'Flutter · Dart · Signal Processing',
+    image: '/images/ekg-artefak.jpg',
+    link: 'https://zafiranurkamila.github.io/ekg-artefak/',
+  },
+  {
+    idx: '08',
     name: 'Finansialin',
     desc: 'Aplikasi web manajemen keuangan personal. Front-end React + TypeScript dengan back-end Laravel dan REST API.',
     descEn: 'Personal finance management web app. React + TypeScript front-end with a Laravel back-end and REST API.',
@@ -44,7 +98,7 @@ export const projects = [
     link: 'https://github.com/zafiranurkamila/finansialin-frontend',
   },
   {
-    idx: '03',
+    idx: '09',
     name: 'Booqu',
     desc: 'Platform buku full-stack dengan RESTful API. Back-end Java Spring Boot dan front-end JavaScript.',
     descEn: 'Full-stack book platform with a RESTful API. Java Spring Boot back-end and JavaScript front-end.',
@@ -53,7 +107,16 @@ export const projects = [
     link: 'https://github.com/zafiranurkamila/booqu-spring-restful-api',
   },
   {
-    idx: '04',
+    idx: '10',
+    name: 'PVC Localization CNN',
+    desc: 'Tugas Akhir: membandingkan fitur Higher-Order Statistics, Wavelet, dan Power Spectrum Density dalam model CNN untuk menebak asal PVC (RVOT vs LVOT) dari sinyal EKG 12-lead.',
+    descEn: 'Final project: comparing Higher-Order Statistics, Wavelet, and Power Spectrum Density features in a CNN to localize PVC origin (RVOT vs LVOT) from 12-lead ECG signals.',
+    tags: 'Python · CNN · Deep Learning',
+    image: '/images/pvc-cnn.png',
+    link: 'https://github.com/zafiranurkamila/pvc-localization-cnn',
+  },
+  {
+    idx: '11',
     name: 'Smoking Detection',
     desc: 'Model deteksi rokok secara real-time menggunakan YOLOv8. Proyek computer vision berbasis deep learning.',
     descEn: 'Real-time cigarette detection model using YOLOv8. A deep-learning computer vision project.',
@@ -62,16 +125,7 @@ export const projects = [
     link: 'https://github.com/zafiranurkamila/smoking-detection-yolov8',
   },
   {
-    idx: '05',
-    name: 'PVC Localization CNN',
-    desc: 'Model deep learning berbasis Convolutional Neural Network untuk tugas lokalisasi. Dibangun dengan Python.',
-    descEn: 'Deep-learning model based on a Convolutional Neural Network for localization tasks. Built with Python.',
-    tags: 'Python · CNN · Deep Learning',
-    image: '/images/pvc-cnn.png',
-    link: 'https://github.com/zafiranurkamila/pvc-localization-cnn',
-  },
-  {
-    idx: '06',
+    idx: '12',
     name: 'TeluCup',
     desc: 'Back-end sistem untuk platform event/turnamen kampus. Dibangun dengan Laravel dan Blade.',
     descEn: 'Back-end system for a campus event/tournament platform. Built with Laravel and Blade.',
@@ -83,8 +137,9 @@ export const projects = [
 
 export const skills = [
   'Python', 'Java', 'Golang', 'C++', 'JavaScript', 'TypeScript',
-  'React', 'HTML / CSS', 'PHP', 'Laravel', 'Spring Boot', 'MySQL',
-  'Machine Learning', 'Computer Vision', 'UI/UX · Figma', 'MikroTik',
+  'React', 'Flutter · Dart', 'HTML / CSS', 'PHP', 'Laravel', 'Spring Boot',
+  'MySQL', 'PostgreSQL', 'PyTorch', 'Machine Learning', 'Computer Vision',
+  'QA · Katalon Studio', 'UI/UX · Figma', 'MikroTik',
 ]
 
 // Tech stack + logo (logo sudah disediakan di public/images/tech/)
@@ -96,13 +151,17 @@ export const tech = [
   { name: 'JavaScript', logo: 'javascript' },
   { name: 'TypeScript', logo: 'typescript' },
   { name: 'React', logo: 'react' },
+  { name: 'Flutter · Dart', emoji: '📱' },
   { name: 'HTML / CSS', logo: 'html5' },
   { name: 'PHP', logo: 'php' },
   { name: 'Laravel', logo: 'laravel' },
   { name: 'Spring Boot', logo: 'springboot' },
   { name: 'MySQL', logo: 'mysql' },
+  { name: 'PostgreSQL', emoji: '🐘' },
+  { name: 'PyTorch', emoji: '🔥' },
   { name: 'Machine Learning', emoji: '🧠' },
   { name: 'Computer Vision', emoji: '👁️' },
+  { name: 'QA · Katalon Studio', emoji: '🧪' },
   { name: 'UI/UX · Figma', logo: 'figma' },
   { name: 'MikroTik', logo: 'mikrotik' },
 ]
@@ -117,10 +176,10 @@ export const journey = [
   {
     year: '2022',
     items: [
-      { type: 'award', text: 'Juara 1 — Playbox Season 2 Start-Up Competition', textEn: '1st Place — Playbox Season 2 Start-Up Competition' },
-      { type: 'award', text: 'Juara 3 — Business Plan Ganesha Business Fest (ITB)', textEn: '3rd Place — Business Plan, Ganesha Business Fest (ITB)' },
+      { type: 'award', text: 'Juara 1 — Playbox Season 2 Student Start-Up Competition (ITTelkom Surabaya)', textEn: '1st Place — Playbox Season 2 Student Start-Up Competition (ITTelkom Surabaya)' },
+      { type: 'award', text: 'Juara 3 — Business Plan, Ganesha Business Fest (ITB)', textEn: '3rd Place — Business Plan, Ganesha Business Fest (ITB)' },
       { type: 'work', text: 'Vector Designer — Biro Reklame Surabaya', textEn: 'Vector Designer — Biro Reklame Surabaya' },
-      { type: 'work', text: 'Intern Sales & Marketing — PLN Icon Plus', textEn: 'Sales & Marketing Intern — PLN Icon Plus' },
+      { type: 'work', text: 'Sales & Marketing Intern — PLN Icon Plus (Excel lanjutan & CRM)', textEn: 'Sales & Marketing Intern — PLN Icon Plus (advanced Excel & CRM)' },
     ],
   },
   {
@@ -133,24 +192,30 @@ export const journey = [
   {
     year: '2024',
     items: [
-      { type: 'cert', text: 'Sertifikasi Web Development with AI', textEn: 'Web Development with AI certification' },
-      { type: 'work', text: 'Mental Health Relationship — Tim Budi Pekerti Tel-U', textEn: 'Mental Health Relationship — Tim Budi Pekerti Tel-U' },
+      { type: 'cert', text: 'Web Development with AI — SanberCode', textEn: 'Web Development with AI — SanberCode' },
+      { type: 'work', text: 'Kesehatan Mental Relationship — Tim Budi Pekerti Tel-U', textEn: 'Mental Health Relationship — Tim Budi Pekerti Tel-U' },
     ],
   },
   {
     year: '2025',
     items: [
-      { type: 'award', text: 'Juara 1 — VISIONARY: Computer Vision Challenge (Digistar)', textEn: '1st Place — VISIONARY: Computer Vision Challenge (Digistar)' },
+      { type: 'award', text: 'Juara 1 — VISIONARY: Computer Vision Challenge (Digistar Club)', textEn: '1st Place — VISIONARY: Computer Vision Challenge (Digistar Club)' },
       { type: 'project', text: 'Woundify — aplikasi AI kesehatan (Clinical Microbiology)', textEn: 'Woundify — AI health app (Clinical Microbiology)' },
-      { type: 'work', text: 'Operating Officer — Community Support Center Tel-U', textEn: 'Operating Officer — Community Support Center Tel-U' },
+      { type: 'cert', text: 'Belajar Dasar AI — Dicoding Indonesia', textEn: 'Basic AI — Dicoding Indonesia' },
+      { type: 'work', text: 'Operating Officer, Incubation & Acceleration — Community Support Center Tel-U', textEn: 'Operating Officer, Incubation & Acceleration — Community Support Center Tel-U' },
+      { type: 'work', text: 'Community Contributor AI Engineer — Dicoding Indonesia', textEn: 'AI Engineer Community Contributor — Dicoding Indonesia' },
     ],
   },
   {
     year: '2026',
     items: [
-      { type: 'work', text: 'Intern IT Digital Platforms — XLSMART', textEn: 'IT Digital Platforms Intern — XLSMART' },
-      { type: 'cert', text: 'Microsoft Azure AI Fundamentals (AI-900)', textEn: 'Microsoft Azure AI Fundamentals (AI-900)' },
-      { type: 'project', text: 'Community Contributor AI Engineer — Dicoding', textEn: 'AI Engineer Community Contributor — Dicoding' },
+      { type: 'cert', text: 'Belajar Dasar Cloud & Gen AI di AWS — Dicoding', textEn: 'Cloud & Gen AI Basics on AWS — Dicoding' },
+      { type: 'cert', text: 'Microsoft Certified: Azure AI Fundamentals (AI-900)', textEn: 'Microsoft Certified: Azure AI Fundamentals (AI-900)' },
+      { type: 'cert', text: 'Google AI Professional Certificate & Data Analysis with Python', textEn: 'Google AI Professional Certificate & Data Analysis with Python' },
+      { type: 'work', text: 'Intern IT Digital Platforms — XLSMART, Jakarta', textEn: 'IT Digital Platforms Intern — XLSMART, Jakarta' },
+      { type: 'work', text: 'Intern Quality Assurance Engineer — XLSMART (Katalon Studio)', textEn: 'Quality Assurance Engineer Intern — XLSMART (Katalon Studio)' },
+      { type: 'project', text: 'VoKas — pembukuan lewat suara untuk pedagang kecil (BRImo Business Challenge)', textEn: 'VoKas — voice bookkeeping for small traders (BRImo Business Challenge)' },
+      { type: 'project', text: 'Tugas Akhir — lokalisasi PVC dari sinyal EKG 12-lead dengan CNN', textEn: 'Final project — localizing PVCs from 12-lead ECG signals with a CNN' },
     ],
   },
 ]
@@ -162,10 +227,15 @@ export const achievements = [
 ]
 
 export const certifications = [
-  'Microsoft Azure AI Fundamentals (AI-900)',
-  'Belajar Dasar Cloud & Gen AI di AWS — Dicoding',
-  'Web Development with AI',
-  'MTCNA — MikroTik Certified Network Associate',
+  'Google AI Professional Certificate — Google (2026)',
+  'Google Data Analysis with Python Specialization — Google (2026)',
+  'Microsoft Certified: Azure AI Fundamentals, AI-900 (2026)',
+  'Belajar Dasar Cloud & Gen AI di AWS — Dicoding Indonesia (2026)',
+  'Belajar Dasar AI — Dicoding Indonesia (2025)',
+  'Pengantar Langsung: Java — LinkedIn (2025)',
+  'Web Development with AI — SanberCode (2024)',
+  'MTCNA — MikroTik Certified Network Associate (2023)',
+  'English Proficiency Online Test — YEC (2023)',
 ]
 
 // ——— Pendidikan ———
