@@ -1,0 +1,990 @@
+// Pembuka: meja Zafira dilihat dari atas. Klik laptop → tutupnya terbuka → kamera masuk ke layar.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Environment, Lightformer, OrbitControls, RoundedBox, SoftShadows } from '@react-three/drei'
+import { EffectComposer, N8AO, Vignette } from '@react-three/postprocessing'
+import * as THREE from 'three'
+import { textureURL, blockIcon } from '../minecraft/textures'
+import { clickSound, unlockAudio } from '../sound'
+import { profile } from '../data'
+import { fetchRecentRepos, prettify } from '../minecraft/github'
+import { duckSound, keySound, mouseSound, lidSound } from './deskSounds'
+
+const isId = typeof navigator !== 'undefined' && /^id|^ms/i.test(navigator.language || '')
+const TXT = isId
+  ? { hint: 'Geser untuk memutar meja · Klik laptop untuk membukanya', open: 'Buka aku', skip: 'Lewati →',
+      loading: 'Menyiapkan meja…', bye: 'Terima kasih sudah mampir ke duniaku.', bye2: 'Semoga harimu menyenangkan. Mau ngobrol? Hubungi aku di sini:', again: 'Klik laptop untuk masuk lagi' }
+  : { hint: 'Drag to spin the desk · Click the laptop to open it', open: 'Open me', skip: 'Skip →',
+      loading: 'Setting up the desk…', bye: 'Thanks for visiting my world.', bye2: 'Have a lovely day. Want to chat? Find me here:', again: 'Click the laptop to come back in' }
+
+// ——— tekstur kanvas ———
+function canvasTex(w, h, draw, { srgb = true } = {}) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  draw(c.getContext('2d'), w, h)
+  const t = new THREE.CanvasTexture(c)
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+const loadImg = (src) =>
+  new Promise((res) => {
+    const i = new Image()
+    i.onload = () => res(i)
+    i.src = src
+  })
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath()
+  g.moveTo(x + r, y)
+  g.arcTo(x + w, y, x + w, y + h, r)
+  g.arcTo(x + w, y + h, x, y + h, r)
+  g.arcTo(x, y + h, x, y, r)
+  g.arcTo(x, y, x + w, y, r)
+  g.closePath()
+}
+
+function noise(g, w, h, base, amt) {
+  g.fillStyle = base
+  g.fillRect(0, 0, w, h)
+  const d = g.getImageData(0, 0, w, h)
+  for (let i = 0; i < d.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * amt
+    d.data[i] += n
+    d.data[i + 1] += n
+    d.data[i + 2] += n
+  }
+  g.putImageData(d, 0, 0)
+}
+
+async function makeTextures() {
+  await Promise.all([
+    document.fonts.load('48px Caveat'),
+    document.fonts.load('20px "Press Start 2P"'),
+    document.fonts.load('20px "Pixelify Sans"'),
+  ]).catch(() => {})
+  const [dirt, grass] = await Promise.all([loadImg(textureURL('dirt')), loadImg(blockIcon('grass'))])
+
+  const desk = canvasTex(1024, 1024, (g, w, h) => {
+    noise(g, w, h, '#4a3224', 14)
+    for (let i = 0; i < 160; i++) {
+      const y = Math.random() * h
+      g.strokeStyle = `rgba(${Math.random() < 0.5 ? '20,10,5' : '120,80,55'},${0.08 + Math.random() * 0.12})`
+      g.lineWidth = 1 + Math.random() * 3
+      g.beginPath()
+      g.moveTo(0, y)
+      for (let x = 0; x <= w; x += 64) g.lineTo(x, y + Math.sin(x / 140 + i) * 6)
+      g.stroke()
+    }
+  })
+  desk.wrapS = desk.wrapT = THREE.RepeatWrapping
+  desk.repeat.set(3, 3)
+
+  // desk mat hitam
+  const mat = canvasTex(1536, 1000, (g, w, h) => {
+    noise(g, w, h, '#5b3e2b', 14)
+    g.strokeStyle = 'rgba(232,206,170,.55)'
+    g.lineWidth = 5
+    g.setLineDash([16, 10])
+    roundRect(g, 14, 14, w - 28, h - 28, 30); g.stroke()
+    g.setLineDash([])
+    g.fillStyle = 'rgba(232,206,170,.35)'
+    g.font = '26px "Press Start 2P"'
+    g.fillText('git commit -m "hello world"', 60, h - 60)
+  })
+
+  // tutup laptop: silver polos + logo bulat "hp"
+  const lid = canvasTex(1024, 692, (g, w, h) => {
+    noise(g, w, h, '#a4a8af', 5)
+    // serat aluminium tersikat
+    for (let y = 0; y < h; y += 2) {
+      g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${Math.random() * 0.035})`
+      g.fillRect(0, y, w, 1)
+    }
+    const gr = g.createLinearGradient(0, 0, w, h)
+    gr.addColorStop(0, 'rgba(255,255,255,.06)')
+    gr.addColorStop(0.5, 'rgba(255,255,255,0)')
+    gr.addColorStop(1, 'rgba(255,255,255,.04)')
+    g.fillStyle = gr
+    g.fillRect(0, 0, w, h)
+    g.save()
+    g.translate(w / 2, h / 2)
+    g.strokeStyle = 'rgba(95,99,108,.55)'
+    g.lineWidth = 6
+    g.beginPath(); g.arc(0, 0, 58, 0, Math.PI * 2); g.stroke()
+    g.fillStyle = 'rgba(95,99,108,.6)'
+    g.font = 'italic 700 68px Arial'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText('hp', 0, 2)
+    g.restore()
+  })
+
+  // layar: tampilan pembuka dunia voxel (sama dengan layar tunggu di dalam)
+  const screen = canvasTex(1024, 660, (g, w, h) => {
+    g.imageSmoothingEnabled = false
+    for (let x = 0; x < w; x += 64) for (let y = 0; y < h; y += 64) g.drawImage(dirt, x, y, 64, 64)
+    g.fillStyle = 'rgba(0,0,0,.35)'
+    g.fillRect(0, 0, w, h)
+    g.drawImage(grass, w / 2 - 48, h / 2 - 130, 96, 96)
+    g.textAlign = 'center'
+    g.fillStyle = '#3f3f3f'
+    g.font = '30px "Press Start 2P"'
+    g.fillText("Zafira's World", w / 2 + 4, h / 2 + 34)
+    g.fillStyle = '#fff'
+    g.fillText("Zafira's World", w / 2, h / 2 + 30)
+    g.fillStyle = '#e0e0e0'
+    g.font = '26px "Pixelify Sans"'
+    g.fillText(isId ? 'Masuk ke duniaku…' : 'Entering my world…', w / 2, h / 2 + 90)
+  })
+
+  // keyboard laptop
+  const keys = canvasTex(1024, 600, (g, w, h) => {
+    g.fillStyle = '#a2a6ad'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#222326'
+    roundRect(g, 60, 40, w - 120, 330, 14); g.fill()
+    g.fillStyle = '#2a2c30'
+    for (let r = 0; r < 5; r++)
+      for (let k = 0; k < 14; k++) {
+        roundRect(g, 74 + k * 63, 54 + r * 62, 56, 54, 6)
+        g.fill()
+      }
+    g.fillStyle = '#979ba2'
+    roundRect(g, w / 2 - 170, 400, 340, 170, 14); g.fill()
+  })
+
+  // ID card (gelap, hanya teks)
+  const card = canvasTex(520, 760, (g, w, h) => {
+    g.fillStyle = '#1f2024'
+    roundRect(g, 0, 0, w, h, 28); g.fill()
+    g.fillStyle = '#34363c'
+    g.beginPath(); g.arc(w / 2, 50, 20, 0, Math.PI * 2); g.fill()
+    g.fillStyle = '#8b8e96'
+    g.font = '600 24px Arial'
+    g.textAlign = 'left'
+    g.fillText('STUDENT', 48, 150)
+    g.fillStyle = '#f1f1f3'
+    g.font = '700 54px Arial'
+    g.fillText('Zafira', 48, 470)
+    g.fillText('Nur Kamila', 48, 530)
+    g.fillStyle = '#8b8e96'
+    g.font = '28px Arial'
+    g.fillText('Informatics', 48, 590)
+    g.fillStyle = '#c2c5cc'
+    for (let i = 0; i < 26; i++) g.fillRect(48 + i * 12, 650, i % 3 ? 4 : 7, 50)
+  })
+
+  // HP (ponsel): layar kunci dengan jam pengunjung
+  const now = new Date()
+  const phone = canvasTex(400, 800, (g, w, h) => {
+    g.fillStyle = '#0d0e11'
+    roundRect(g, 0, 0, w, h, 50); g.fill()
+    const gr = g.createRadialGradient(w / 2, h * 0.75, 20, w / 2, h * 0.75, h * 0.7)
+    gr.addColorStop(0, 'rgba(90,100,130,.35)')
+    gr.addColorStop(1, 'rgba(0,0,0,0)')
+    g.fillStyle = gr
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#e8e9ec'
+    g.textAlign = 'center'
+    g.font = '300 108px Arial'
+    g.fillText(now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), w / 2, 240)
+    g.font = '28px Arial'
+    g.fillStyle = '#9a9ca3'
+    g.fillText(now.toLocaleDateString(isId ? 'id-ID' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' }), w / 2, 110)
+  })
+
+  return { desk, mat, lid, screen, keys, card, phone }
+}
+
+// ——— musik dari speaker: video resmi "Pandangan Pertama" (RAN) via YouTube embed ———
+const SONG_ID = 'DeWlw6jn-qw'
+let ytPlayer = null
+let ytReady = false
+let ytStarted = false
+let ytListener = () => {}
+function loadYouTube(onState) {
+  ytListener = onState // komponen terbaru yang menerima status putar
+  if (ytStarted) return
+  ytStarted = true
+  const mount = () => {
+    const el = document.createElement('div')
+    el.style.cssText = 'position:fixed;left:-9999px;top:0;width:200px;height:120px;'
+    document.body.appendChild(el)
+    const inner = document.createElement('div')
+    el.appendChild(inner)
+    ytPlayer = new window.YT.Player(inner, {
+      host: 'https://www.youtube-nocookie.com',
+      videoId: SONG_ID,
+      playerVars: { controls: 0, playsinline: 1, loop: 1, playlist: SONG_ID },
+      events: {
+        onReady: () => {
+          ytReady = true
+          if (import.meta.env.DEV) window.__deskYT = ytPlayer // untuk pengujian lokal
+        },
+        onStateChange: (e) => e.data === 0 && ytListener(false), // selesai → speaker mati
+      },
+    })
+  }
+  if (window.YT?.Player) return mount()
+  const prev = window.onYouTubeIframeAPIReady
+  window.onYouTubeIframeAPIReady = () => {
+    prev?.()
+    mount()
+  }
+  const tag = document.createElement('script')
+  tag.src = 'https://www.youtube.com/iframe_api'
+  document.head.appendChild(tag)
+}
+export function stopSong() {
+  if (ytReady) ytPlayer.pauseVideo()
+}
+
+// ——— objek di meja ———
+// props kursor & klik untuk benda kecil di meja
+function clickable(onClick) {
+  return {
+    onClick: (e) => {
+      e.stopPropagation()
+      onClick()
+    },
+    onPointerOver: (e) => {
+      e.stopPropagation()
+      document.body.style.cursor = 'pointer'
+    },
+    onPointerOut: () => {
+      document.body.style.cursor = ''
+    },
+  }
+}
+// pantulan singkat setelah diklik (0 → naik → 0)
+const bounce = (t0, dur = 0.45) => {
+  if (!t0) return 0
+  const t = (performance.now() - t0) / 1000 / dur
+  return t >= 1 ? 0 : Math.sin(t * Math.PI) * (1 - t)
+}
+const HINGE_Z = -1.15
+const OPEN_ANGLE = (105 * Math.PI) / 180
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
+const clamp01 = (x) => Math.max(0, Math.min(1, x))
+
+// anim.current = { type: 'open' | 'close', t0 }  (close: kamera mundur dulu 1,5 dtk, lalu tutup menutup)
+function lidAmount(anim) {
+  const a = anim.current
+  if (!a) return 0
+  const t = performance.now() - a.t0
+  return a.type === 'open' ? easeInOut(clamp01(t / 1100)) : 1 - easeInOut(clamp01((t - 1500) / 1000))
+}
+
+function Laptop({ tex, anim, busy, onClick, hovered, setHovered }) {
+  const closedSound = useRef(null)
+  const lid = useRef()
+  const group = useRef()
+  const screenMat = useRef()
+  useFrame((_, dt) => {
+    const k = lidAmount(anim)
+    lid.current.rotation.x = -OPEN_ANGLE * k
+    const a = anim.current
+    if (a?.type === 'close' && k === 0 && closedSound.current !== a && performance.now() - a.t0 > 2400) {
+      closedSound.current = a
+      lidSound()
+    }
+    if (screenMat.current) screenMat.current.emissiveIntensity = 0.15 + 0.85 * k
+    const lift = hovered && !busy ? 0.06 : 0
+    group.current.position.y += (lift - group.current.position.y) * Math.min(1, dt * 10)
+  })
+  return (
+    <group
+      ref={group}
+      position={[0, 0, 0.1]}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation()
+        setHovered(true)
+      }}
+      onPointerOut={() => setHovered(false)}
+    >
+      {/* badan & keyboard */}
+      <RoundedBox args={[3.4, 0.14, 2.3]} radius={0.06} position={[0, 0.07, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color="#9fa3aa" metalness={0.7} roughness={0.38} />
+      </RoundedBox>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.1405, 0]}>
+        <planeGeometry args={[3.3, 2.2]} />
+        <meshStandardMaterial map={tex.keys} metalness={0.5} roughness={0.42} />
+      </mesh>
+      {/* tutup (berengsel di belakang) */}
+      <group ref={lid} position={[0, 0.14, HINGE_Z]}>
+        <RoundedBox args={[3.4, 0.08, 2.3]} radius={0.04} position={[0, 0.04, 1.15]} castShadow>
+          <meshStandardMaterial color="#9fa3aa" metalness={0.7} roughness={0.38} />
+        </RoundedBox>
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.0815, 1.15]}>
+          <planeGeometry args={[3.3, 2.23]} />
+          <meshStandardMaterial map={tex.lid} metalness={0.55} roughness={0.42} />
+        </mesh>
+        {/* layar di sisi dalam tutup */}
+        <mesh rotation-x={Math.PI / 2} position={[0, -0.002, 1.15]}>
+          <planeGeometry args={[3.36, 2.24]} />
+          <meshBasicMaterial color="#111" />
+        </mesh>
+        <mesh rotation-x={Math.PI / 2} position={[0, -0.004, 1.17]}>
+          <planeGeometry args={[3.1, 1.998]} />
+          <meshStandardMaterial ref={screenMat} map={tex.screen} emissive="#ffffff" emissiveMap={tex.screen} emissiveIntensity={0.15} />
+        </mesh>
+      </group>
+    </group>
+  )
+}
+
+// ID card dalam holder plastik, klip logam, dan tali yang tersambung
+function IdCard({ map }) {
+  const lanyard = useMemo(() => {
+    // koordinat lokal kartu: bagian atas kartu ada di z negatif
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.05, -1.12),
+      new THREE.Vector3(-0.15, 0.03, -1.45),
+      new THREE.Vector3(-0.7, 0.03, -1.7),
+      new THREE.Vector3(-1.6, 0.03, -1.45),
+      new THREE.Vector3(-4.5, 0.03, -1.2),
+    ])
+    const g = new THREE.TubeGeometry(curve, 80, 0.1, 10, false)
+    g.scale(1, 0.22, 1)
+    return g
+  }, [])
+  return (
+    <group position={[-4.2, 0, 1.15]} rotation-y={0.22}>
+      {/* holder plastik */}
+      <RoundedBox args={[1.42, 0.05, 2.05]} radius={0.02} position={[0, 0.03, 0.02]} castShadow receiveShadow>
+        <meshPhysicalMaterial color="#ffffff" transparent opacity={0.22} roughness={0.15} metalness={0} clearcoat={1} />
+      </RoundedBox>
+      {/* kartu */}
+      <mesh position={[0, 0.028, 0.05]} castShadow>
+        <boxGeometry args={[1.3, 0.02, 1.9]} />
+        <meshStandardMaterial color="#1f2024" roughness={0.5} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.0385, 0.05]}>
+        <planeGeometry args={[1.3, 1.9]} />
+        <meshStandardMaterial map={map} roughness={0.45} />
+      </mesh>
+      {/* klip logam */}
+      <mesh position={[0, 0.06, -1.02]} castShadow>
+        <boxGeometry args={[0.32, 0.05, 0.16]} />
+        <meshStandardMaterial color="#b8bcc4" metalness={0.9} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 0.07, -1.12]} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[0.08, 0.022, 10, 20]} />
+        <meshStandardMaterial color="#b8bcc4" metalness={0.9} roughness={0.25} />
+      </mesh>
+      <mesh geometry={lanyard} castShadow receiveShadow>
+        <meshStandardMaterial color="#7a5236" roughness={0.85} />
+      </mesh>
+    </group>
+  )
+}
+
+function Coffee() {
+  return (
+    <group position={[4.5, 0, -1.7]}>
+      <mesh position={[0, 0.5, 0]} castShadow>
+        <cylinderGeometry args={[0.55, 0.5, 1.0, 48, 1, true]} />
+        <meshStandardMaterial color="#9a5a3a" roughness={0.45} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0.02, 0]}>
+        <cylinderGeometry args={[0.5, 0.5, 0.04, 48]} />
+        <meshStandardMaterial color="#9a5a3a" />
+      </mesh>
+      <mesh position={[0, 0.88, 0]}>
+        <cylinderGeometry args={[0.52, 0.52, 0.01, 48]} />
+        <meshStandardMaterial color="#2a170d" roughness={0.2} />
+      </mesh>
+      <mesh position={[0.62, 0.5, 0]} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[0.24, 0.06, 12, 24]} />
+        <meshStandardMaterial color="#9a5a3a" roughness={0.45} />
+      </mesh>
+    </group>
+  )
+}
+
+function Plant() {
+  const leaves = useMemo(
+    () => Array.from({ length: 11 }, (_, i) => ({ a: (i / 11) * Math.PI * 2, tilt: 0.5 + (i % 3) * 0.25, s: 0.85 + (i % 4) * 0.12 })),
+    [],
+  )
+  return (
+    <group position={[2.65, 0, -2.15]}>
+      <mesh position={[0, 0.28, 0]} castShadow>
+        <cylinderGeometry args={[0.42, 0.34, 0.56, 32]} />
+        <meshStandardMaterial color="#b0603e" roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.555, 0]}>
+        <cylinderGeometry args={[0.39, 0.39, 0.02, 32]} />
+        <meshStandardMaterial color="#3a2a1e" roughness={1} />
+      </mesh>
+      {leaves.map((l, i) => (
+        <mesh key={i} position={[Math.cos(l.a) * 0.12, 0.62, Math.sin(l.a) * 0.12]} rotation={[0, -l.a, l.tilt]} castShadow>
+          <group>
+            <mesh position={[0.26 * l.s, 0.12, 0]} scale={[0.32 * l.s, 0.07, 0.13]}>
+              <sphereGeometry args={[1, 16, 10]} />
+              <meshStandardMaterial color={i % 2 ? '#4f8a4b' : '#5f9c55'} roughness={0.6} />
+            </mesh>
+          </group>
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+// papan tulis bersandar di dinding depan meja: repo GitHub yang terakhir di-push
+const ago = (iso) => {
+  const d = Math.max(0, Math.round((Date.now() - new Date(iso)) / 86400000))
+  if (isId) return d === 0 ? 'hari ini' : d === 1 ? 'kemarin' : `${d} hari lalu`
+  return d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
+}
+function Whiteboard({ onReady }) {
+  const [map, setMap] = useState(null)
+  useEffect(() => {
+    let alive = true
+    fetchRecentRepos().then((repos) => {
+      if (!alive) return
+      const t = canvasTex(1600, 760, (g, w, h) => {
+        noise(g, w, h, '#f4f5f2', 4)
+        // sisa coretan yang sudah dihapus
+        g.strokeStyle = 'rgba(80,90,120,.06)'
+        g.lineWidth = 26
+        for (let i = 0; i < 5; i++) {
+          g.beginPath()
+          g.moveTo(100 + i * 260, 120 + (i % 2) * 300)
+          g.bezierCurveTo(300 + i * 200, 60, 500 + i * 120, 500, 800 + i * 140, 300)
+          g.stroke()
+        }
+        g.fillStyle = '#1f3a7a'
+        g.font = '700 84px Caveat'
+        g.fillText(isId ? 'Baru di-push ke GitHub' : 'Recently pushed on GitHub', 80, 120)
+        g.strokeStyle = '#c0392b'
+        g.lineWidth = 6
+        g.beginPath(); g.moveTo(80, 145); g.quadraticCurveTo(500, 160, 900, 140); g.stroke()
+        ;(repos || []).slice(0, 5).forEach((r, i) => {
+          const y = 240 + i * 100
+          g.fillStyle = '#1d1d1f'
+          g.font = '700 60px Caveat'
+          g.fillText('✓ ' + prettify(r.name), 100, y)
+          g.fillStyle = '#5b6170'
+          g.font = '46px Caveat'
+          const meta = [r.language, r.pushedAt && ago(r.pushedAt)].filter(Boolean).join(' · ')
+          g.fillText(meta, 1000, y)
+        })
+        g.fillStyle = '#2c6b3f'
+        g.font = '700 50px Caveat'
+        g.fillText('github.com/zafiranurkamila', 100, h - 50)
+      })
+      setMap(t)
+      onReady?.()
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  return (
+    <group position={[0, 0, -4.9]} rotation-x={-0.42}>
+      <RoundedBox args={[7.6, 3.7, 0.14]} radius={0.05} position={[0, 1.85, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color="#b9bcc2" metalness={0.7} roughness={0.35} />
+      </RoundedBox>
+      <mesh position={[0, 1.88, 0.075]}>
+        <planeGeometry args={[7.3, 3.45]} />
+        <meshStandardMaterial key={map ? 'board' : 'blank'} map={map} color={map ? '#ffffff' : '#f4f5f2'} roughness={0.25} />
+      </mesh>
+      {/* magnet & spidol */}
+      {[[-3.3, 3.35, '#2f6db5'], [3.25, 3.3, '#3a8f57']].map(([x, y, c]) => (
+        <mesh key={x} position={[x, y, 0.1]} rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[0.09, 0.09, 0.05, 20]} />
+          <meshStandardMaterial color={c} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.12, 0.16]}>
+        <boxGeometry args={[3, 0.06, 0.25]} />
+        <meshStandardMaterial color="#a9acb2" metalness={0.6} roughness={0.4} />
+      </mesh>
+      {['#1d1d1f', '#2f6db5', '#c0392b'].map((c, i) => (
+        <mesh key={c} position={[-0.6 + i * 0.5, 0.2, 0.18]} rotation-z={Math.PI / 2}>
+          <cylinderGeometry args={[0.05, 0.05, 0.45, 12]} />
+          <meshStandardMaterial color={c} roughness={0.5} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Speaker({ playing, onToggle }) {
+  const g = useRef()
+  const ring = useRef()
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    const beat = playing ? Math.abs(Math.sin(t * 4.2)) * 0.05 : 0
+    if (g.current) g.current.scale.set(1 + beat, 1 - beat * 0.5, 1 + beat)
+    if (ring.current) ring.current.emissiveIntensity = playing ? 0.6 + Math.abs(Math.sin(t * 4.2)) * 1.2 : 0.05
+  })
+  return (
+    <group ref={g} position={[-3.9, 0, 3.25]} {...clickable(onToggle)}>
+      <mesh position={[0, 0.45, 0]} castShadow>
+        <cylinderGeometry args={[0.45, 0.45, 0.9, 40]} />
+        <meshStandardMaterial color="#3d2f26" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.905, 0]}>
+        <cylinderGeometry args={[0.43, 0.43, 0.02, 40]} />
+        <meshStandardMaterial color="#1e1915" roughness={0.6} />
+      </mesh>
+      <mesh position={[0, 0.92, 0]} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[0.3, 0.34, 40]} />
+        <meshStandardMaterial ref={ring} color="#f3e2c4" emissive="#ffd9a0" emissiveIntensity={0.05} />
+      </mesh>
+      <mesh position={[0, 0.925, 0]} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[0.07, 24]} />
+        <meshStandardMaterial color="#d8c6a6" />
+      </mesh>
+    </group>
+  )
+}
+
+// saat musik diputar: resolusi 1x dan bayangan tidak dihitung ulang tiap frame, supaya lagu tidak tersendat
+function LiteMode({ on }) {
+  const { gl, setDpr } = useThree()
+  useEffect(() => {
+    setDpr(on ? 1 : Math.min(window.devicePixelRatio, 1.5))
+    gl.shadowMap.autoUpdate = !on
+    gl.shadowMap.needsUpdate = true
+  }, [on, gl, setDpr])
+  // benda yang memantul tetap perlu bayangan baru sesekali
+  useFrame(({ clock }) => {
+    if (on && Math.floor(clock.elapsedTime * 4) !== Math.floor((clock.elapsedTime - 0.02) * 4)) gl.shadowMap.needsUpdate = true
+  })
+  return null
+}
+
+// beri tahu bahwa adegan sudah tergambar beberapa frame
+function FirstFrames({ onReady }) {
+  const n = useRef(0)
+  useFrame(() => {
+    n.current += 1
+    if (n.current === 4) onReady()
+  })
+  return null
+}
+
+function Flat({ map, size, position, rotY = 0, y = 0.012, transparent = false }) {
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, rotY]} position={[position[0], y, position[1]]} receiveShadow castShadow>
+      <planeGeometry args={size} />
+      <meshStandardMaterial map={map} transparent={transparent} roughness={0.8} />
+    </mesh>
+  )
+}
+
+function Keyboard() {
+  const keys = useMemo(() => {
+    const out = []
+    const rows = [15, 14, 13, 12]
+    rows.forEach((n, r) => {
+      const w = 4.1 / 15
+      for (let i = 0; i < n; i++) {
+        const x = -2.05 + (r * w) / 2 + w / 2 + i * w
+        const accent = (r === 0 && i === 0) || (r === 1 && i === n - 1) || (r === 2 && i === n - 1) || (r === 3 && i === 0)
+        out.push({ x, z: -0.5 + r * 0.27, w: w * 0.86, c: accent ? '#8a5a3c' : '#e3d6c1' })
+      }
+    })
+    out.push({ x: 0.1, z: -0.5 + 4 * 0.27, w: 1.9, c: '#e3d6c1' }) // spasi
+    out.push({ x: -1.6, z: -0.5 + 4 * 0.27, w: 0.5, c: '#8a5a3c' })
+    out.push({ x: 1.6, z: -0.5 + 4 * 0.27, w: 0.5, c: '#8a5a3c' })
+    return out
+  }, [])
+  const refs = useRef([])
+  const pressed = useRef({}) // index → waktu ditekan
+  useFrame(() => {
+    const now = performance.now()
+    for (const [i, t0] of Object.entries(pressed.current)) {
+      const t = (now - t0) / 140
+      const m = refs.current[i]
+      if (m) m.position.y = 0.24 - 0.07 * (t < 1 ? 1 : Math.max(0, 2 - t))
+      if (t > 2) delete pressed.current[i]
+    }
+  })
+  return (
+    <group position={[0, 0, 2.85]}>
+      <RoundedBox args={[4.4, 0.18, 1.6]} radius={0.08} position={[0, 0.09, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color="#2b211b" roughness={0.6} />
+      </RoundedBox>
+      {keys.map((k, i) => (
+        <RoundedBox
+          key={i}
+          ref={(m) => (refs.current[i] = m)}
+          args={[k.w, 0.12, 0.22]}
+          radius={0.03}
+          position={[k.x, 0.24, k.z]}
+          castShadow
+          {...clickable(() => {
+            pressed.current[i] = performance.now()
+            keySound()
+          })}
+        >
+          <meshStandardMaterial color={k.c} roughness={0.55} />
+        </RoundedBox>
+      ))}
+    </group>
+  )
+}
+
+function Mouse() {
+  const body = useRef()
+  const clickT = useRef(0)
+  useFrame(() => {
+    if (body.current) body.current.scale.y = 0.22 * (1 - 0.18 * bounce(clickT.current, 0.18))
+  })
+  const cable = useMemo(() => {
+    const c = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(3.55, 0.06, 2.12),
+      new THREE.Vector3(3.5, 0.03, 1.45),
+      new THREE.Vector3(2.85, 0.03, 0.85),
+      new THREE.Vector3(2.15, 0.04, 0.5),
+      new THREE.Vector3(1.86, 0.07, 0.45),
+    ])
+    return new THREE.TubeGeometry(c, 40, 0.03, 6, false)
+  }, [])
+  return (
+    <>
+      <mesh ref={body} position={[3.55, 0.12, 2.75]} scale={[0.42, 0.22, 0.65]} castShadow {...clickable(() => { clickT.current = performance.now(); mouseSound() })}>
+        <sphereGeometry args={[1, 32, 20]} />
+        <meshStandardMaterial color="#1b1c20" roughness={0.35} />
+      </mesh>
+      <mesh position={[3.55, 0.3, 2.42]}>
+        <boxGeometry args={[0.04, 0.04, 0.32]} />
+        <meshStandardMaterial color="#3a3d44" />
+      </mesh>
+      <mesh geometry={cable} castShadow>
+        <meshStandardMaterial color="#202126" roughness={0.7} />
+      </mesh>
+      {/* colokan USB yang masuk ke sisi kanan laptop */}
+      <mesh position={[1.79, 0.07, 0.45]} castShadow>
+        <boxGeometry args={[0.16, 0.07, 0.11]} />
+        <meshStandardMaterial color="#2a2b30" roughness={0.5} />
+      </mesh>
+      <mesh position={[1.71, 0.07, 0.45]}>
+        <boxGeometry args={[0.05, 0.045, 0.08]} />
+        <meshStandardMaterial color="#c0c4cb" metalness={0.9} roughness={0.25} />
+      </mesh>
+    </>
+  )
+}
+
+function Duck() {
+  const yellow = <meshStandardMaterial color="#ffd23f" roughness={0.45} />
+  const g = useRef()
+  const t0 = useRef(0)
+  useFrame(() => {
+    const b = bounce(t0.current)
+    if (!g.current) return
+    g.current.position.y = b * 0.6
+    g.current.scale.set(1 + b * 0.15, 1 - b * 0.12, 1 + b * 0.15)
+  })
+  return (
+    <group
+      ref={g}
+      position={[-2.35, 0, -1.75]}
+      rotation-y={0.6}
+      {...clickable(() => {
+        t0.current = performance.now()
+        duckSound()
+      })}
+    >
+      <mesh position={[0, 0.28, 0]} scale={[1.25, 0.85, 1]} castShadow>
+        <sphereGeometry args={[0.34, 32, 20]} />
+        {yellow}
+      </mesh>
+      <mesh position={[0.22, 0.62, 0]} castShadow>
+        <sphereGeometry args={[0.22, 32, 20]} />
+        {yellow}
+      </mesh>
+      <mesh position={[0.45, 0.6, 0]} rotation-z={-Math.PI / 2} scale={[1, 1, 0.6]}>
+        <coneGeometry args={[0.09, 0.2, 16]} />
+        <meshStandardMaterial color="#ff8a2a" />
+      </mesh>
+      <mesh position={[0.32, 0.7, 0.12]}>
+        <sphereGeometry args={[0.03, 12, 8]} />
+        <meshStandardMaterial color="#111" />
+      </mesh>
+      <mesh position={[0.32, 0.7, -0.12]}>
+        <sphereGeometry args={[0.03, 12, 8]} />
+        <meshStandardMaterial color="#111" />
+      </mesh>
+    </group>
+  )
+}
+
+function Headphones() {
+  return (
+    <group position={[-4.7, 0, -1.7]} rotation-y={0.5}>
+      <mesh position={[0, 0.12, 0]} rotation-x={-Math.PI / 2}>
+        <torusGeometry args={[0.85, 0.09, 12, 40, Math.PI]} />
+        <meshStandardMaterial color="#2b2b31" roughness={0.5} />
+      </mesh>
+      {[-0.85, 0.85].map((x) => (
+        <group key={x} position={[x, 0.16, 0.1]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.38, 0.38, 0.28, 32]} />
+            <meshStandardMaterial color="#2b2b31" roughness={0.45} />
+          </mesh>
+          <mesh position={[0, 0.145, 0]}>
+            <cylinderGeometry args={[0.2, 0.2, 0.01, 24]} />
+            <meshStandardMaterial color="#6b4a33" roughness={0.8} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+// ——— kamera: masuk ke layar saat laptop dibuka ———
+const TARGET = new THREE.Vector3(0, 0.6, -1.3)
+
+function overview(camera, aspect) {
+  // cukup jauh supaya lebar meja (±6 unit ke kiri/kanan) selalu terlihat
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+  // lebar (±6,6) dan tinggi (papan sampai keyboard) harus muat
+  const d = Math.max((aspect < 0.7 ? 5.7 : 6.6) / (tanH * aspect), 6.4 / tanH)
+  return new THREE.Vector3(0, d * 0.84, d * 0.54).add(TARGET)
+}
+
+function screenPose(camera, aspect) {
+  const hinge = new THREE.Vector3(0, 0.14, HINGE_Z + 0.1)
+  const a = -OPEN_ANGLE
+  const center = hinge.clone().add(new THREE.Vector3(0, -1.17 * Math.sin(a), 1.17 * Math.cos(a)))
+  const normal = new THREE.Vector3(0, -Math.cos(a), -Math.sin(a))
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+  const dist = Math.min(1.0 / tanH, 1.55 / (tanH * aspect)) * 0.9
+  return { pos: center.clone().add(normal.multiplyScalar(dist)), look: center }
+}
+
+
+function CameraRig({ anim, controls, onDone }) {
+  const { camera, size } = useThree()
+  const from = useRef(null)
+  const doneFor = useRef(null)
+  const look = useRef(TARGET.clone())
+  const aspect = size.width / size.height
+  useEffect(() => {
+    if (anim.current) return
+    camera.position.copy(overview(camera, aspect))
+    camera.lookAt(TARGET)
+  }, [aspect, camera, anim])
+  useFrame(() => {
+    const a = anim.current
+    if (!a || doneFor.current === a) return
+    const t = (performance.now() - a.t0) / 1000
+    const scr = screenPose(camera, aspect)
+    if (a.type === 'open') {
+      if (from.current?.anim !== a) from.current = { anim: a, pos: camera.position.clone(), look: controls.current?.target.clone() ?? TARGET.clone() }
+      const k = easeInOut(clamp01((t - 0.55) / 1.7))
+      camera.position.lerpVectors(from.current.pos, scr.pos, k)
+      look.current.lerpVectors(from.current.look, scr.look, k)
+      camera.lookAt(look.current)
+      if (t > 2.35) {
+        doneFor.current = a
+        onDone('opened')
+      }
+    } else {
+      const k = easeInOut(clamp01(t / 1.6))
+      camera.position.lerpVectors(scr.pos, overview(camera, aspect), k)
+      look.current.lerpVectors(scr.look, TARGET, k)
+      camera.lookAt(look.current)
+      if (t > 2.6) {
+        doneFor.current = a
+        if (controls.current) controls.current.target.copy(TARGET)
+        onDone('closed')
+      }
+    }
+  })
+  return null
+}
+
+export default function Desk({ onEnter, leaving, returning }) {
+  const [tex, setTex] = useState(null)
+  const [hovered, setHovered] = useState(false)
+  // idle → opening → (pindah ke dunia)   |   returning: closing → closed (tulisan terima kasih)
+  const [state, setState] = useState(returning ? 'closing' : 'idle')
+  const anim = useRef(returning ? { type: 'close', t0: performance.now() } : null)
+  const controls = useRef()
+  const busy = state === 'opening' || state === 'closing'
+  const [boardReady, setBoardReady] = useState(false)
+  const [drawn, setDrawn] = useState(false)
+  const ready = !!tex && boardReady && drawn
+  const [playing, setPlaying] = useState(false)
+  useEffect(() => loadYouTube(setPlaying), [])
+  // ikuti klik pengunjung, bukan status buffering YouTube
+  const toggleSong = () => {
+    if (!ytReady) return
+    if (playing) {
+      ytPlayer.pauseVideo()
+      setPlaying(false)
+    } else {
+      ytPlayer.playVideo()
+      setPlaying(true)
+    }
+  }
+  useEffect(() => {
+    makeTextures().then(setTex)
+  }, [])
+  useEffect(() => {
+    document.body.style.cursor = hovered && !busy ? 'pointer' : ''
+    return () => {
+      document.body.style.cursor = ''
+    }
+  }, [hovered, busy])
+
+  const open = () => {
+    if (busy) return
+    unlockAudio()
+    clickSound()
+    anim.current = { type: 'open', t0: performance.now() }
+    stopSong()
+    setPlaying(false)
+    setState('opening')
+  }
+  const dismissBye = () => setState((st) => (st === 'closed' ? 'explore' : st))
+  useEffect(() => {
+    if (ready && anim.current?.type === 'close') anim.current.t0 = performance.now() // mulai menutup setelah adegan siap
+  }, [ready])
+  const onAnimDone = (what) => {
+    if (what === 'opened') onEnter()
+    else setState('closed')
+  }
+
+  return (
+    <div
+      onPointerDown={dismissBye}
+      className={`fixed inset-0 z-[60] bg-[#3a2a1f] transition-opacity duration-500 ${leaving ? 'pointer-events-none opacity-0' : ''} ${returning ? 'desk-fadein' : ''}`}
+    >
+      {tex && (
+        <Canvas shadows dpr={[1, 1.5]} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 0.05, far: 100, position: [0, 9.5, 3.2] }}>
+          <color attach="background" args={['#3a2a1f']} />
+          <SoftShadows size={14} samples={8} focus={0.6} />
+          <Environment resolution={256}>
+            <Lightformer form="rect" intensity={0.9} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 8, 1]} />
+            <Lightformer form="rect" intensity={0.7} color="#ffe2c4" position={[-6, 3, 2]} rotation-y={Math.PI / 2} scale={[8, 3, 1]} />
+            <Lightformer form="rect" intensity={0.4} position={[6, 3, -2]} rotation-y={-Math.PI / 2} scale={[8, 3, 1]} />
+          </Environment>
+          <ambientLight intensity={0.35} />
+          <directionalLight
+            position={[5, 11, 4]}
+            intensity={1.5}
+            color="#fff1e0"
+            castShadow
+            shadow-mapSize={[1536, 1536]}
+            shadow-camera-left={-11}
+            shadow-camera-right={11}
+            shadow-camera-top={11}
+            shadow-camera-bottom={-11}
+            shadow-bias={-0.0004}
+          />
+          <spotLight
+            position={[-6.5, 7, -4.5]}
+            angle={0.75}
+            penumbra={0.9}
+            intensity={90}
+            distance={26}
+            color="#ffd9ad"
+          />
+
+          <mesh rotation-x={-Math.PI / 2} receiveShadow>
+            <planeGeometry args={[60, 60]} />
+            <meshStandardMaterial map={tex.desk} roughness={0.95} />
+          </mesh>
+          <Flat map={tex.mat} size={[10, 6.5]} position={[0, 0.9]} y={0.004} />
+          <Laptop tex={tex} anim={anim} busy={busy} onClick={open} hovered={hovered} setHovered={setHovered} />
+
+          <IdCard map={tex.card} />
+
+          <Coffee />
+          <Keyboard />
+          <Mouse />
+          <Duck />
+          <Plant />
+          <Whiteboard onReady={() => setBoardReady(true)} />
+          <Speaker playing={playing} onToggle={toggleSong} />
+          <FirstFrames onReady={() => setDrawn(true)} />
+          <Headphones />
+          <group position={[4.6, 0, 0.75]} rotation-y={-0.2}>
+            <RoundedBox args={[1.05, 0.09, 2.1]} radius={0.12} position={[0, 0.045, 0]} castShadow>
+              <meshStandardMaterial color="#16161a" metalness={0.4} roughness={0.3} />
+            </RoundedBox>
+            <Flat map={tex.phone} size={[0.95, 1.98]} position={[0, 0]} y={0.0915} />
+          </group>
+                    
+          <OrbitControls
+            ref={controls}
+            enabled={!busy}
+            target={[0, 0.6, -1.3]}
+            enablePan={false}
+            enableDamping
+            rotateSpeed={0.5}
+            minDistance={6}
+            maxDistance={60}
+            minPolarAngle={0.05}
+            maxPolarAngle={1.25}
+          />
+          <fog attach="fog" args={['#3a2a1f', 40, 100]} />
+          <CameraRig anim={anim} controls={controls} onDone={onAnimDone} />
+          <LiteMode on={playing} />
+          {!playing && (
+            <EffectComposer multisampling={0} enableNormalPass={false}>
+              <N8AO aoRadius={0.6} intensity={2.2} distanceFalloff={0.6} halfRes />
+              <Vignette offset={0.3} darkness={0.45} />
+            </EffectComposer>
+          )}
+        </Canvas>
+      )}
+
+      {state === 'closed' && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4">
+          <div onPointerDown={(e) => e.stopPropagation()} className="desk-bye pointer-events-auto relative max-w-md rounded-2xl bg-[#1d1611]/85 px-6 py-5 text-center text-[#f3e9dc] shadow-2xl backdrop-blur-sm">
+            <button
+              className="absolute right-3 top-2 text-[18px] text-[#a8977f] hover:text-white"
+              onClick={dismissBye}
+              aria-label="Close"
+            >
+              ✕
+            </button>
+            <div className="text-[22px] font-bold leading-snug">{TXT.bye}</div>
+            <div className="mt-1 text-[15px] text-[#cdbda8]">{TXT.bye2}</div>
+            <div className="mt-3 flex flex-wrap justify-center gap-2 text-[14px]">
+              <a className="rounded-full bg-[#f3e9dc] px-3 py-1 font-semibold text-[#2a1d14] hover:bg-white" href={profile.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
+              <a className="rounded-full bg-[#f3e9dc] px-3 py-1 font-semibold text-[#2a1d14] hover:bg-white" href={profile.github} target="_blank" rel="noreferrer">GitHub</a>
+              <a className="rounded-full bg-[#f3e9dc] px-3 py-1 font-semibold text-[#2a1d14] hover:bg-white" href={`mailto:${profile.email}`}>Email</a>
+            </div>
+            <div className="mt-3 text-[13px] text-[#a8977f]">{TXT.again}</div>
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`desk-loader absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 transition-opacity duration-700 ${
+          ready ? 'pointer-events-none opacity-0' : ''
+        }`}
+      >
+        <div className="desk-spinner" />
+        <div className="text-[15px] tracking-wide text-[#e9dccb]">{TXT.loading}</div>
+      </div>
+
+      {(state === 'idle' || state === 'explore') && ready && (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-4">
+            <div className="rounded-full bg-black/55 px-3 py-1.5 text-center text-[13px] text-white/90 backdrop-blur-sm">
+              {TXT.hint}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

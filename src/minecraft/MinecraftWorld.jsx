@@ -354,7 +354,7 @@ function Toasts({ toasts }) {
   )
 }
 
-export default function MinecraftWorld() {
+export default function MinecraftWorld({ onExit }) {
   const [lang, setLang] = useState('id')
   const t = UI[lang]
   const [active, setActive] = useState('home') // panel yang terbuka
@@ -750,6 +750,18 @@ export default function MinecraftWorld() {
         <button className="mc-btn mc-top" onClick={toggleMusic} aria-pressed={music}>
           {music ? '🎵' : '🔇'} <span className="hidden sm:inline">{t.music}: {music ? t.on : t.off}</span>
         </button>
+        {onExit && (
+          <button
+            className="mc-btn mc-top"
+            onClick={() => {
+              stopAmbient()
+              onExit()
+            }}
+            title={lang === 'id' ? 'Tutup laptop' : 'Close laptop'}
+          >
+            ✕ <span className="hidden sm:inline">{lang === 'id' ? 'Tutup laptop' : 'Close laptop'}</span>
+          </button>
+        )}
       </div>
 
       {playing && focusId && !panelOpen && (

@@ -691,3 +691,32 @@ main[data-panel='1'] .mc-talkbtn {
     font-size: 14px;
   }
 }
+
+/* pembuka meja: muncul lagi saat laptop ditutup, lalu kartu terima kasih */
+.desk-fadein {
+  animation: desk-fade 0.5s ease both;
+}
+@keyframes desk-fade {
+  from { opacity: 0; }
+}
+.desk-bye {
+  animation: desk-bye 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes desk-bye {
+  from { opacity: 0; transform: translateY(16px); }
+}
+.desk-loader {
+  background: radial-gradient(ellipse at 50% 40%, #3a2a1f, #1c140f 75%);
+  font-family: 'Pixelify Sans', system-ui, sans-serif;
+}
+.desk-spinner {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3px solid rgba(233, 220, 203, 0.18);
+  border-top-color: #e9dccb;
+  animation: desk-spin 0.9s linear infinite;
+}
+@keyframes desk-spin {
+  to { transform: rotate(360deg); }
+}
