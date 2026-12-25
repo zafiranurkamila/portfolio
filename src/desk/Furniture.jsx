@@ -181,11 +181,46 @@ export function ShoeRack({ x, z, s = 1 }) {
       ))}
       {shoes.map(([c, px, row], i) =>
         [-0.17, 0.17].map((dz) => (
-          <RoundedBox key={i + ':' + dz} args={[0.75, 0.32, 0.3]} radius={0.12} position={[px, 0.53 + row * 1.05, dz]} castShadow>
-            <meshStandardMaterial color={c} roughness={0.6} />
-          </RoundedBox>
+          <Sneaker key={i + ':' + dz} color={c} position={[px, 0.36 + row * 1.05, dz]} />
         )),
       )}
+    </group>
+  )
+}
+
+// sepatu kets: sol putih, badan sepatu membulat, kerah tumit
+function Sneaker({ color, position }) {
+  return (
+    <group position={position}>
+      <RoundedBox args={[0.82, 0.08, 0.3]} radius={0.035} position={[0, 0.04, 0]} castShadow>
+        <meshStandardMaterial color="#f4f2ee" roughness={0.6} />
+      </RoundedBox>
+      {/* badan sepatu */}
+      <mesh position={[-0.05, 0.17, 0]} scale={[0.4, 0.15, 0.145]} castShadow>
+        <sphereGeometry args={[1, 24, 16]} />
+        <meshStandardMaterial color={color} roughness={0.65} />
+      </mesh>
+      {/* ujung depan */}
+      <mesh position={[0.28, 0.12, 0]} scale={[0.14, 0.08, 0.13]}>
+        <sphereGeometry args={[1, 16, 12]} />
+        <meshStandardMaterial color={color} roughness={0.65} />
+      </mesh>
+      {/* kerah tumit + lubang kaki */}
+      <mesh position={[-0.27, 0.25, 0]} castShadow>
+        <cylinderGeometry args={[0.12, 0.13, 0.16, 20]} />
+        <meshStandardMaterial color={color} roughness={0.65} />
+      </mesh>
+      <mesh position={[-0.25, 0.33, 0]}>
+        <cylinderGeometry args={[0.085, 0.085, 0.02, 20]} />
+        <meshStandardMaterial color="#2a2a2a" />
+      </mesh>
+      {/* tali */}
+      {[0.02, 0.12].map((x) => (
+        <mesh key={x} position={[x, 0.3, 0]}>
+          <boxGeometry args={[0.03, 0.015, 0.2]} />
+          <meshStandardMaterial color="#f4f2ee" />
+        </mesh>
+      ))}
     </group>
   )
 }
@@ -264,13 +299,29 @@ export function Fan({ position, s = 1 }) {
           {metal}
         </mesh>
         {/* pelindung baling-baling */}
-        <mesh position={[0, 0, 0.25]}>
-          <torusGeometry args={[1.45, 0.05, 8, 48]} />
-          <meshStandardMaterial color="#cfd3d8" metalness={0.6} roughness={0.3} />
-        </mesh>
-        <mesh position={[0, 0, 0.25]}>
-          <sphereGeometry args={[1.45, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#cfd3d8" wireframe transparent opacity={0.35} />
+        {[0.02, 0.5].map((gz) => (
+          <group key={gz} position={[0, 0, gz]}>
+            <mesh>
+              <torusGeometry args={[1.45, 0.05, 8, 48]} />
+              <meshStandardMaterial color="#cfd3d8" metalness={0.6} roughness={0.3} />
+            </mesh>
+            <mesh>
+              <torusGeometry args={[0.8, 0.025, 6, 40]} />
+              <meshStandardMaterial color="#cfd3d8" metalness={0.6} roughness={0.3} />
+            </mesh>
+            {Array.from({ length: 12 }, (_, i) => (
+              <mesh key={i} rotation-z={(i / 12) * Math.PI * 2} position={[0, 0, 0]}>
+                <mesh position={[0, 0.75, 0]}>
+                  <boxGeometry args={[0.025, 1.4, 0.025]} />
+                  <meshStandardMaterial color="#cfd3d8" metalness={0.6} roughness={0.3} />
+                </mesh>
+              </mesh>
+            ))}
+          </group>
+        ))}
+        <mesh position={[0, 0, 0.53]} rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[0.28, 0.28, 0.05, 24]} />
+          <meshStandardMaterial color="#7fb6d6" roughness={0.4} />
         </mesh>
         <group ref={blades} position={[0, 0, 0.25]}>
           {[0, 1, 2].map((i) => (
@@ -312,13 +363,13 @@ export function Sofa({ position, s = 1 }) {
           <meshStandardMaterial color="#3a6f66" roughness={0.95} />
         </RoundedBox>
       ))}
-      {/* bantal warna */}
-      <RoundedBox args={[1.5, 1.4, 0.45]} radius={0.2} position={[-2.8, 3.2, -0.6]} rotation-z={0.15} castShadow>
-        <meshStandardMaterial color="#e1a33b" roughness={0.9} />
-      </RoundedBox>
-      <RoundedBox args={[1.5, 1.4, 0.45]} radius={0.2} position={[2.9, 3.2, -0.6]} rotation-z={-0.12} castShadow>
-        <meshStandardMaterial color="#f3efe6" roughness={0.9} />
-      </RoundedBox>
+      {/* bantal empuk bersandar ke sandaran */}
+      {[[-2.9, '#e1a33b', 0.12], [2.9, '#f3efe6', -0.1]].map(([x, c, tilt]) => (
+        <mesh key={x} position={[x, 3.35, -0.55]} rotation={[-0.28, 0, tilt]} scale={[0.78, 0.72, 0.24]} castShadow>
+          <sphereGeometry args={[1, 32, 20]} />
+          <meshStandardMaterial color={c} roughness={0.95} />
+        </mesh>
+      ))}
       {[-4, 4].map((x) =>
         [-1.4, 1.4].map((zz) => (
           <mesh key={x + ':' + zz} position={[x, 0.25, zz]}>

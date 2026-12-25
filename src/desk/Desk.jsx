@@ -670,7 +670,7 @@ function Room({ tex, ceilingOn, onSwitch, controls }) {
       </mesh>
       {/* jendela di dinding kanan */}
       <OnWall side="right">
-      <group position={[ROOM.x1 - 0.02, FLOOR_Y + 14, -0.5]} rotation-y={-Math.PI / 2} scale={1.5}>
+      <group position={[ROOM.x1 - 0.02, FLOOR_Y + 14, (ROOM.z0 + ROOM.z1) / 2]} rotation-y={-Math.PI / 2} scale={1.5}>
         <mesh>
           <planeGeometry args={[8, 6.2]} />
           <meshBasicMaterial map={tex.sky} toneMapped={false} />
@@ -688,7 +688,7 @@ function Room({ tex, ceilingOn, onSwitch, controls }) {
       </group>
       </OnWall>
       {/* cahaya senja dari jendela */}
-      <pointLight position={[ROOM.x1 - 2, FLOOR_Y + 14, -0.5]} intensity={40} distance={34} decay={1.5} color="#ffb98a" />
+      <pointLight position={[ROOM.x1 - 2, FLOOR_Y + 14, (ROOM.z0 + ROOM.z1) / 2]} intensity={40} distance={34} decay={1.5} color="#ffb98a" />
       <hemisphereLight args={['#ffd9b5', '#3a2a20', 0.4]} />
       <Chair controls={controls} />
       {/* perabot */}
@@ -702,7 +702,7 @@ function Room({ tex, ceilingOn, onSwitch, controls }) {
         <Bookshelf position={[-11.6, 0, -5.6]} s={1.9} />
         <Frames z={ROOM.z0} />
       </OnWall>
-      <Fan position={[11.5, 0, 10, -2.3]} s={1.8} />
+      <Fan position={[12.2, 0, 17.2, -2.6]} s={1.8} />
       <Sofa position={[0, 0, 17.6]} s={2} />
     </group>
   )
@@ -1097,6 +1097,7 @@ function CameraRig({ anim, controls, onDone }) {
   const doneFor = useRef(null)
   const look = useRef(TARGET.clone())
   const aspect = size.width / size.height
+  if (import.meta.env.DEV) window.__deskCam = { camera, controls } // untuk pengujian lokal
   useEffect(() => {
     if (anim.current) return
     camera.position.copy(overview(camera, aspect))
