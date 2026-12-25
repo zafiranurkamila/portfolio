@@ -80,7 +80,7 @@ async function makeTextures() {
     }
   })
   desk.wrapS = desk.wrapT = THREE.RepeatWrapping
-  desk.repeat.set(3, 3)
+  desk.repeat.set(2, 1.5)
 
   // desk mat hitam
   const mat = canvasTex(1536, 1000, (g, w, h) => {
@@ -196,7 +196,43 @@ async function makeTextures() {
     g.fillText(now.toLocaleDateString(isId ? 'id-ID' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' }), w / 2, 110)
   })
 
-  return { desk, mat, lid, screen, keys, card, phone }
+  // lantai kayu (papan memanjang)
+  const floor = canvasTex(1024, 1024, (g, w, h) => {
+    noise(g, w, h, '#8a6244', 12)
+    for (let y = 0; y < h; y += 128) {
+      g.fillStyle = `rgba(${y % 256 ? '40,25,15' : '90,60,40'},.18)`
+      g.fillRect(0, y, w, 128)
+      g.fillStyle = 'rgba(20,12,8,.5)'
+      g.fillRect(0, y, w, 3)
+      const off = (y / 128) % 2 ? 300 : 700
+      g.fillRect(off, y, 3, 128)
+    }
+  })
+  floor.wrapS = floor.wrapT = THREE.RepeatWrapping
+  floor.repeat.set(3, 3)
+  // pemandangan luar jendela: langit senja + siluet kota
+  const sky = canvasTex(1024, 768, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h)
+    gr.addColorStop(0, '#2b3a67')
+    gr.addColorStop(0.55, '#c97b5a')
+    gr.addColorStop(1, '#f2b880')
+    g.fillStyle = gr
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = 'rgba(255,255,255,.8)'
+    for (let i = 0; i < 40; i++) g.fillRect(Math.random() * w, Math.random() * h * 0.35, 2, 2)
+    g.fillStyle = '#2a2230'
+    let x = 0
+    while (x < w) {
+      const bw = 50 + Math.random() * 90, bh = 120 + Math.random() * 260
+      g.fillRect(x, h - bh, bw, bh)
+      g.fillStyle = 'rgba(255,214,150,.75)'
+      for (let wy = h - bh + 14; wy < h - 10; wy += 26)
+        for (let wx = x + 10; wx < x + bw - 10; wx += 18) if (Math.random() < 0.35) g.fillRect(wx, wy, 7, 10)
+      g.fillStyle = '#2a2230'
+      x += bw + 6
+    }
+  })
+  return { desk, mat, lid, screen, keys, card, phone, floor, sky }
 }
 
 // ——— musik dari speaker: video resmi "Pandangan Pertama" (RAN) via YouTube embed ———
@@ -349,7 +385,9 @@ function IdCard({ map }) {
       new THREE.Vector3(-0.15, 0.03, -1.45),
       new THREE.Vector3(-0.7, 0.03, -1.7),
       new THREE.Vector3(-1.6, 0.03, -1.45),
-      new THREE.Vector3(-4.5, 0.03, -1.2),
+      new THREE.Vector3(-2.55, 0.03, -1.3),
+      new THREE.Vector3(-2.75, -1.2, -1.25),
+      new THREE.Vector3(-2.8, -3.2, -1.2),
     ])
     const g = new THREE.TubeGeometry(curve, 80, 0.1, 10, false)
     g.scale(1, 0.22, 1)
@@ -564,6 +602,218 @@ function LiteMode({ on }) {
   return null
 }
 
+// ——— ruang belajar di sekitar meja (dinding hanya terlihat dari dalam) ———
+const FLOOR_Y = -7.5
+const ROOM = { x0: -15, x1: 15, z0: -6.9, z1: 20, top: 13 }
+function Wall({ w, h, position, rotation, color = '#6a5747' }) {
+  return (
+    <mesh position={position} rotation={rotation} receiveShadow>
+      <planeGeometry args={[w, h]} />
+      <meshStandardMaterial color={color} roughness={0.95} />
+    </mesh>
+  )
+}
+function Room({ tex }) {
+  const W = ROOM.x1 - ROOM.x0, D = ROOM.z1 - ROOM.z0, H = ROOM.top - FLOOR_Y
+  const midY = (ROOM.top + FLOOR_Y) / 2
+  const midZ = (ROOM.z0 + ROOM.z1) / 2
+  // meja: daun meja + kaki
+  const top = { x: 7.2, z0: -5.4, z1: 4.7 }
+  const legs = [[-top.x + 0.5, top.z0 + 0.5], [top.x - 0.5, top.z0 + 0.5], [-top.x + 0.5, top.z1 - 0.5], [top.x - 0.5, top.z1 - 0.5]]
+  return (
+    <group>
+      {/* daun meja */}
+      <mesh position={[0, -0.25, (top.z0 + top.z1) / 2]} receiveShadow castShadow>
+        <boxGeometry args={[top.x * 2, 0.5, top.z1 - top.z0]} />
+        <meshStandardMaterial color="#3d2a1e" roughness={0.8} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.001, (top.z0 + top.z1) / 2]} receiveShadow>
+        <planeGeometry args={[top.x * 2, top.z1 - top.z0]} />
+        <meshStandardMaterial map={tex.desk} roughness={0.85} />
+      </mesh>
+      {legs.map(([x, z]) => (
+        <mesh key={x + ':' + z} position={[x, (FLOOR_Y - 0.5) / 2, z]} castShadow>
+          <boxGeometry args={[0.45, -FLOOR_Y - 0.5, 0.45]} />
+          <meshStandardMaterial color="#2a1d15" roughness={0.7} />
+        </mesh>
+      ))}
+      {/* lantai & karpet */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, FLOOR_Y, midZ]} receiveShadow>
+        <planeGeometry args={[W, D]} />
+        <meshStandardMaterial map={tex.floor} roughness={0.8} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, FLOOR_Y + 0.02, 5.5]} receiveShadow>
+        <circleGeometry args={[6.5, 48]} />
+        <meshStandardMaterial color="#7b5a45" roughness={1} />
+      </mesh>
+      {/* dinding belakang, kiri, kanan (menghadap ke dalam) */}
+      <Wall w={W} h={H} position={[0, midY, ROOM.z0]} />
+      <Wall w={D} h={H} position={[ROOM.x0, midY, midZ]} rotation={[0, Math.PI / 2, 0]} color="#625040" />
+      <Wall w={D} h={H} position={[ROOM.x1, midY, midZ]} rotation={[0, -Math.PI / 2, 0]} color="#625040" />
+      {/* plint */}
+      <mesh position={[0, FLOOR_Y + 0.3, ROOM.z0 + 0.05]}>
+        <boxGeometry args={[W, 0.6, 0.1]} />
+        <meshStandardMaterial color="#2a1f19" />
+      </mesh>
+      {/* jendela di dinding kanan */}
+      <group position={[ROOM.x1 - 0.02, 3.2, -0.5]} rotation-y={-Math.PI / 2}>
+        <mesh>
+          <planeGeometry args={[8, 6.2]} />
+          <meshBasicMaterial map={tex.sky} toneMapped={false} />
+        </mesh>
+        {[[0, 3.1, 8.4, 0.3], [0, -3.1, 8.4, 0.3], [-4.05, 0, 0.3, 6.5], [4.05, 0, 0.3, 6.5], [0, 0, 0.18, 6.2], [0, 0, 8, 0.18]].map(([x, y, w, h], i) => (
+          <mesh key={i} position={[x, y, 0.08]}>
+            <boxGeometry args={[w, h, 0.2]} />
+            <meshStandardMaterial color="#e8dccb" roughness={0.6} />
+          </mesh>
+        ))}
+        <mesh position={[0, -3.35, 0.35]}>
+          <boxGeometry args={[8.8, 0.18, 0.7]} />
+          <meshStandardMaterial color="#e8dccb" roughness={0.6} />
+        </mesh>
+      </group>
+      {/* cahaya senja dari jendela */}
+      <pointLight position={[ROOM.x1 - 2, 3.5, -0.5]} intensity={34} distance={30} decay={1.5} color="#ffb98a" />
+      <hemisphereLight args={['#ffd9b5', '#3a2a20', 0.4]} />
+      <Chair />
+    </group>
+  )
+}
+
+function Chair() {
+  const fabric = <meshStandardMaterial color="#2f2b2a" roughness={0.9} />
+  const metal = <meshStandardMaterial color="#1c1c1f" metalness={0.6} roughness={0.35} />
+  return (
+    <group position={[0.3, FLOOR_Y, 7.2]} rotation-y={0.15}>
+      {/* kaki bintang + roda */}
+      {[0, 1, 2, 3, 4].map((i) => {
+        const a = (i / 5) * Math.PI * 2
+        return (
+          <group key={i} rotation-y={a}>
+            <mesh position={[0.9, 0.35, 0]} rotation-z={-0.12} castShadow>
+              <boxGeometry args={[1.8, 0.16, 0.22]} />
+              {metal}
+            </mesh>
+            <mesh position={[1.75, 0.14, 0]}>
+              <sphereGeometry args={[0.14, 12, 10]} />
+              {metal}
+            </mesh>
+          </group>
+        )
+      })}
+      <mesh position={[0, 1.6, 0]} castShadow>
+        <cylinderGeometry args={[0.14, 0.18, 2.6, 16]} />
+        {metal}
+      </mesh>
+      {/* dudukan */}
+      <RoundedBox args={[3.2, 0.55, 3]} radius={0.22} position={[0, 3.1, 0]} castShadow receiveShadow>
+        {fabric}
+      </RoundedBox>
+      {/* sandaran (di sisi menjauhi meja) */}
+      <mesh position={[0, 4.2, 1.35]} castShadow>
+        <boxGeometry args={[0.3, 2.2, 0.2]} />
+        {metal}
+      </mesh>
+      <RoundedBox args={[3.1, 3.4, 0.45]} radius={0.2} position={[0, 5.8, 1.5]} rotation-x={0.12} castShadow>
+        {fabric}
+      </RoundedBox>
+      {/* sandaran tangan */}
+      {[-1.7, 1.7].map((x) => (
+        <group key={x}>
+          <mesh position={[x, 3.9, 0.2]}>
+            <boxGeometry args={[0.14, 1.2, 0.14]} />
+            {metal}
+          </mesh>
+          <RoundedBox args={[0.35, 0.18, 1.6]} radius={0.06} position={[x, 4.5, 0.1]} castShadow>
+            {fabric}
+          </RoundedBox>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+// batang lurus dari titik a ke b
+function Rod({ a, b, r = 0.06, color = '#2b2622' }) {
+  const { pos, quat, len } = useMemo(() => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b)
+    const dir = B.clone().sub(A)
+    return {
+      pos: A.clone().add(B).multiplyScalar(0.5),
+      len: dir.length(),
+      quat: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()),
+    }
+  }, [a, b])
+  return (
+    <mesh position={pos} quaternion={quat} castShadow>
+      <cylinderGeometry args={[r, r, len, 16]} />
+      <meshStandardMaterial color={color} metalness={0.5} roughness={0.45} />
+    </mesh>
+  )
+}
+
+// lampu belajar: cahaya oranye hangat menyorot laptop & keyboard
+const LAMP_BASE = [-3.1, 0, -3.1]
+const LAMP_ELBOW = [-2.9, 2.6, -2.7]
+const LAMP_HEAD = [-1.35, 3.5, -1.25]
+const LAMP_AIM = new THREE.Vector3(0.2, 0, 1.5)
+function DeskLamp() {
+  const light = useRef()
+  const head = useRef()
+  const { scene } = useThree()
+  const target = useMemo(() => {
+    const o = new THREE.Object3D()
+    o.position.copy(LAMP_AIM)
+    return o
+  }, [])
+  useEffect(() => {
+    scene.add(target)
+    if (light.current) light.current.target = target
+    if (head.current) head.current.lookAt(LAMP_AIM)
+    return () => scene.remove(target)
+  }, [scene, target])
+  return (
+    <group>
+      <mesh position={[LAMP_BASE[0], 0.05, LAMP_BASE[2]]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.55, 0.6, 0.1, 40]} />
+        <meshStandardMaterial color="#2b2622" metalness={0.5} roughness={0.45} />
+      </mesh>
+      <Rod a={[LAMP_BASE[0], 0.08, LAMP_BASE[2]]} b={LAMP_ELBOW} />
+      <mesh position={LAMP_ELBOW}>
+        <sphereGeometry args={[0.1, 16, 12]} />
+        <meshStandardMaterial color="#3a332d" metalness={0.6} roughness={0.4} />
+      </mesh>
+      <Rod a={LAMP_ELBOW} b={LAMP_HEAD} />
+      {/* kap lampu menghadap ke laptop (sumbu -z dari lookAt diputar ke depan) */}
+      <group ref={head} position={LAMP_HEAD}>
+        <mesh rotation-x={Math.PI / 2} position={[0, 0, 0.22]} castShadow>
+          <cylinderGeometry args={[0.22, 0.5, 0.55, 32, 1, true]} />
+          <meshStandardMaterial color="#2b2622" metalness={0.4} roughness={0.5} side={THREE.DoubleSide} />
+        </mesh>
+        <mesh position={[0, 0, 0.32]}>
+          <sphereGeometry args={[0.16, 20, 14]} />
+          <meshStandardMaterial color="#fff1d6" emissive="#ffb35c" emissiveIntensity={3} toneMapped={false} />
+        </mesh>
+      </group>
+      <spotLight
+        ref={light}
+        position={LAMP_HEAD}
+        angle={0.62}
+        penumbra={0.75}
+        intensity={42}
+        distance={16}
+        decay={1.6}
+        color="#ffab5e"
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0006}
+      />
+      {/* cahaya pantul hangat di sekitar laptop */}
+      <pointLight position={[0, 1.6, 1.2]} intensity={2.2} distance={6} decay={2} color="#ff9e4a" />
+    </group>
+  )
+}
+
 // beri tahu bahwa adegan sudah tergambar beberapa frame
 function FirstFrames({ onReady }) {
   const n = useRef(0)
@@ -691,7 +941,7 @@ function Duck() {
   return (
     <group
       ref={g}
-      position={[-2.35, 0, -1.75]}
+      position={[-2.1, 0, -1.55]}
       rotation-y={0.6}
       {...clickable(() => {
         t0.current = performance.now()
@@ -866,18 +1116,22 @@ export default function Desk({ onEnter, leaving, returning }) {
       className={`fixed inset-0 z-[60] bg-[#3a2a1f] transition-opacity duration-500 ${leaving ? 'pointer-events-none opacity-0' : ''} ${returning ? 'desk-fadein' : ''}`}
     >
       {tex && (
-        <Canvas shadows dpr={[1, 1.5]} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 0.05, far: 100, position: [0, 9.5, 3.2] }}>
-          <color attach="background" args={['#3a2a1f']} />
+        <Canvas shadows dpr={[1, 1.5]} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 0.5, far: 260, position: [0, 9.5, 3.2] }}>
+          <color attach="background" args={['#17110d']} />
           <SoftShadows size={14} samples={8} focus={0.6} />
           <Environment resolution={256}>
-            <Lightformer form="rect" intensity={0.9} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 8, 1]} />
-            <Lightformer form="rect" intensity={0.7} color="#ffe2c4" position={[-6, 3, 2]} rotation-y={Math.PI / 2} scale={[8, 3, 1]} />
-            <Lightformer form="rect" intensity={0.4} position={[6, 3, -2]} rotation-y={-Math.PI / 2} scale={[8, 3, 1]} />
+            <Lightformer form="rect" intensity={0.55} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 8, 1]} />
+            {/* cahaya pantul dari segala arah, supaya benda logam tidak gelap saat meja diputar */}
+            <Lightformer form="ring" intensity={0.35} color="#ffd9b0" position={[0, 2, 0]} rotation-x={Math.PI / 2} scale={18} />
+            <Lightformer form="rect" intensity={0.35} color="#ffcf9e" position={[-7, 2, 0]} rotation-y={Math.PI / 2} scale={[10, 3, 1]} />
+            <Lightformer form="rect" intensity={0.3} position={[7, 2, 0]} rotation-y={-Math.PI / 2} scale={[10, 3, 1]} />
+            <Lightformer form="rect" intensity={0.3} position={[0, 2, 7]} rotation-y={Math.PI} scale={[10, 3, 1]} />
+            <Lightformer form="rect" intensity={0.3} position={[0, 2, -7]} scale={[10, 3, 1]} />
           </Environment>
-          <ambientLight intensity={0.35} />
+          <ambientLight intensity={0.28} />
           <directionalLight
             position={[5, 11, 4]}
-            intensity={1.5}
+            intensity={0.75}
             color="#fff1e0"
             castShadow
             shadow-mapSize={[1536, 1536]}
@@ -887,19 +1141,9 @@ export default function Desk({ onEnter, leaving, returning }) {
             shadow-camera-bottom={-11}
             shadow-bias={-0.0004}
           />
-          <spotLight
-            position={[-6.5, 7, -4.5]}
-            angle={0.75}
-            penumbra={0.9}
-            intensity={90}
-            distance={26}
-            color="#ffd9ad"
-          />
+          <DeskLamp />
 
-          <mesh rotation-x={-Math.PI / 2} receiveShadow>
-            <planeGeometry args={[60, 60]} />
-            <meshStandardMaterial map={tex.desk} roughness={0.95} />
-          </mesh>
+          <Room tex={tex} />
           <Flat map={tex.mat} size={[10, 6.5]} position={[0, 0.9]} y={0.004} />
           <Laptop tex={tex} anim={anim} busy={busy} onClick={open} hovered={hovered} setHovered={setHovered} />
 
@@ -929,17 +1173,16 @@ export default function Desk({ onEnter, leaving, returning }) {
             enableDamping
             rotateSpeed={0.5}
             minDistance={6}
-            maxDistance={60}
+            maxDistance={44}
             minPolarAngle={0.05}
-            maxPolarAngle={1.25}
+            maxPolarAngle={1.35}
           />
-          <fog attach="fog" args={['#3a2a1f', 40, 100]} />
           <CameraRig anim={anim} controls={controls} onDone={onAnimDone} />
           <LiteMode on={playing} />
           {!playing && (
             <EffectComposer multisampling={0} enableNormalPass={false}>
-              <N8AO aoRadius={0.6} intensity={2.2} distanceFalloff={0.6} halfRes />
-              <Vignette offset={0.3} darkness={0.45} />
+              <N8AO aoRadius={0.5} intensity={1.4} distanceFalloff={1} halfRes />
+              <Vignette offset={0.35} darkness={0.35} />
             </EffectComposer>
           )}
         </Canvas>
