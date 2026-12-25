@@ -13,9 +13,9 @@ import { duckSound, keySound, mouseSound, lidSound } from './deskSounds'
 const isId = typeof navigator !== 'undefined' && /^id|^ms/i.test(navigator.language || '')
 const TXT = isId
   ? { hint: 'Geser untuk memutar meja · Klik laptop untuk membukanya', open: 'Buka aku', skip: 'Lewati →',
-      loading: 'Menyiapkan meja…', bye: 'Terima kasih sudah mampir ke duniaku.', bye2: 'Semoga harimu menyenangkan. Mau ngobrol? Hubungi aku di sini:', again: 'Klik laptop untuk masuk lagi' }
+      loading: 'Menyiapkan meja…', enter: 'Klik layar laptop untuk masuk ke duniaku', bye: 'Terima kasih sudah mampir ke duniaku.', bye2: 'Semoga harimu menyenangkan. Mau ngobrol? Hubungi aku di sini:', again: 'Klik laptop untuk masuk lagi' }
   : { hint: 'Drag to spin the desk · Click the laptop to open it', open: 'Open me', skip: 'Skip →',
-      loading: 'Setting up the desk…', bye: 'Thanks for visiting my world.', bye2: 'Have a lovely day. Want to chat? Find me here:', again: 'Click the laptop to come back in' }
+      loading: 'Setting up the desk…', enter: 'Click the laptop screen to enter my world', bye: 'Thanks for visiting my world.', bye2: 'Have a lovely day. Want to chat? Find me here:', again: 'Click the laptop to come back in' }
 
 // ——— tekstur kanvas ———
 function canvasTex(w, h, draw, { srgb = true } = {}) {
@@ -137,7 +137,7 @@ async function makeTextures() {
     g.fillText("Zafira's World", w / 2, h / 2 + 30)
     g.fillStyle = '#e0e0e0'
     g.font = '26px "Pixelify Sans"'
-    g.fillText(isId ? 'Masuk ke duniaku…' : 'Entering my world…', w / 2, h / 2 + 90)
+    g.fillText(isId ? 'Klik layar untuk masuk' : 'Click the screen to enter', w / 2, h / 2 + 90)
   })
 
   // keyboard laptop
@@ -311,7 +311,9 @@ function lidAmount(anim) {
   const a = anim.current
   if (!a) return 0
   const t = performance.now() - a.t0
-  return a.type === 'open' ? easeInOut(clamp01(t / 1100)) : 1 - easeInOut(clamp01((t - 1500) / 1000))
+  if (a.type === 'open') return easeInOut(clamp01(t / 1100))
+  if (a.type === 'dive') return 1
+  return 1 - easeInOut(clamp01((t - 1500) / 1000))
 }
 
 function Laptop({ tex, anim, busy, onClick, hovered, setHovered }) {
@@ -1033,15 +1035,24 @@ function CameraRig({ anim, controls, onDone }) {
     if (!a || doneFor.current === a) return
     const t = (performance.now() - a.t0) / 1000
     const scr = screenPose(camera, aspect)
-    if (a.type === 'open') {
+    if (a.type === 'open' || a.type === 'dive') {
       if (from.current?.anim !== a) from.current = { anim: a, pos: camera.position.clone(), look: controls.current?.target.clone() ?? TARGET.clone() }
-      const k = easeInOut(clamp01((t - 0.55) / 1.7))
-      camera.position.lerpVectors(from.current.pos, scr.pos, k)
+      // open: berhenti di depan laptop yang terbuka · dive: masuk ke layar
+      let end = scr.pos
+      if (a.type === 'open') {
+        const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+        const back = Math.max(7, 3.8 / (tanH * aspect))
+        end = scr.look.clone().add(scr.pos.clone().sub(scr.look).normalize().multiplyScalar(back)).add(new THREE.Vector3(0, 1.4, 0))
+      }
+      const [delay, dur] = a.type === 'open' ? [0.3, 1.5] : [0, 1.4]
+      const k = easeInOut(clamp01((t - delay) / dur))
+      camera.position.lerpVectors(from.current.pos, end, k)
       look.current.lerpVectors(from.current.look, scr.look, k)
       camera.lookAt(look.current)
-      if (t > 2.35) {
+      if (t > delay + dur + 0.05) {
         doneFor.current = a
-        onDone('opened')
+        if (a.type === 'open' && controls.current) controls.current.target.copy(scr.look)
+        onDone(a.type === 'open' ? 'opened' : 'entered')
       }
     } else {
       const k = easeInOut(clamp01(t / 1.6))
@@ -1065,7 +1076,7 @@ export default function Desk({ onEnter, leaving, returning }) {
   const [state, setState] = useState(returning ? 'closing' : 'idle')
   const anim = useRef(returning ? { type: 'close', t0: performance.now() } : null)
   const controls = useRef()
-  const busy = state === 'opening' || state === 'closing'
+  const busy = state === 'opening' || state === 'diving' || state === 'closing'
   const [boardReady, setBoardReady] = useState(false)
   const [drawn, setDrawn] = useState(false)
   const ready = !!tex && boardReady && drawn
@@ -1101,12 +1112,20 @@ export default function Desk({ onEnter, leaving, returning }) {
     setPlaying(false)
     setState('opening')
   }
+  // laptop sudah terbuka → klik layar untuk masuk
+  const dive = () => {
+    if (state !== 'opened') return
+    clickSound()
+    anim.current = { type: 'dive', t0: performance.now() }
+    setState('diving')
+  }
   const dismissBye = () => setState((st) => (st === 'closed' ? 'explore' : st))
   useEffect(() => {
     if (ready && anim.current?.type === 'close') anim.current.t0 = performance.now() // mulai menutup setelah adegan siap
   }, [ready])
   const onAnimDone = (what) => {
-    if (what === 'opened') onEnter()
+    if (what === 'opened') setState('opened')
+    else if (what === 'entered') onEnter()
     else setState('closed')
   }
 
@@ -1145,7 +1164,7 @@ export default function Desk({ onEnter, leaving, returning }) {
 
           <Room tex={tex} />
           <Flat map={tex.mat} size={[10, 6.5]} position={[0, 0.9]} y={0.004} />
-          <Laptop tex={tex} anim={anim} busy={busy} onClick={open} hovered={hovered} setHovered={setHovered} />
+          <Laptop tex={tex} anim={anim} busy={busy} onClick={state === 'opened' ? dive : open} hovered={hovered} setHovered={setHovered} />
 
           <IdCard map={tex.card} />
 
@@ -1218,6 +1237,14 @@ export default function Desk({ onEnter, leaving, returning }) {
         <div className="desk-spinner" />
         <div className="text-[15px] tracking-wide text-[#e9dccb]">{TXT.loading}</div>
       </div>
+
+      {state === 'opened' && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-4">
+          <div className="desk-bye rounded-full bg-black/55 px-3 py-1.5 text-center text-[13px] text-white/90 backdrop-blur-sm">
+            {TXT.enter}
+          </div>
+        </div>
+      )}
 
       {(state === 'idle' || state === 'explore') && ready && (
         <>
