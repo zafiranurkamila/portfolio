@@ -9,6 +9,7 @@ import { clickSound, unlockAudio } from '../sound'
 import { profile } from '../data'
 import { fetchRecentRepos, prettify } from '../minecraft/github'
 import { duckSound, keySound, mouseSound, lidSound } from './deskSounds'
+import { Door, LightSwitch, CeilingLamp, Bookshelf, ShoeRack, Frames, Fan, Sofa, FluffyRug, PirateFigure } from './Furniture'
 
 const isId = typeof navigator !== 'undefined' && /^id|^ms/i.test(navigator.language || '')
 const TXT = isId
@@ -606,7 +607,8 @@ function LiteMode({ on }) {
 
 // ——— ruang belajar di sekitar meja (dinding hanya terlihat dari dalam) ———
 const FLOOR_Y = -7.5
-const ROOM = { x0: -15, x1: 15, z0: -6.9, z1: 20, top: 13 }
+// skala: 1 unit ≈ 10 cm (laptop 34 cm, meja setinggi 75 cm, dinding ±2,9 m)
+const ROOM = { x0: -15, x1: 15, z0: -6.9, z1: 22, top: 21.5 }
 function Wall({ w, h, position, rotation, color = '#6a5747' }) {
   return (
     <mesh position={position} rotation={rotation} receiveShadow>
@@ -615,7 +617,19 @@ function Wall({ w, h, position, rotation, color = '#6a5747' }) {
     </mesh>
   )
 }
-function Room({ tex }) {
+// benda yang menempel di dinding ikut hilang saat kamera berada di luar dinding itu
+function OnWall({ side, children }) {
+  const g = useRef()
+  useFrame(({ camera }) => {
+    if (!g.current) return
+    const c = camera.position
+    g.current.visible =
+      side === 'right' ? c.x < ROOM.x1 - 0.3 : side === 'left' ? c.x > ROOM.x0 + 0.3 : c.z > ROOM.z0 + 0.3
+  })
+  return <group ref={g}>{children}</group>
+}
+
+function Room({ tex, ceilingOn, onSwitch, controls }) {
   const W = ROOM.x1 - ROOM.x0, D = ROOM.z1 - ROOM.z0, H = ROOM.top - FLOOR_Y
   const midY = (ROOM.top + FLOOR_Y) / 2
   const midZ = (ROOM.z0 + ROOM.z1) / 2
@@ -644,10 +658,7 @@ function Room({ tex }) {
         <planeGeometry args={[W, D]} />
         <meshStandardMaterial map={tex.floor} roughness={0.8} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[0, FLOOR_Y + 0.02, 5.5]} receiveShadow>
-        <circleGeometry args={[6.5, 48]} />
-        <meshStandardMaterial color="#7b5a45" roughness={1} />
-      </mesh>
+      <FluffyRug position={[0, 0, 7.5]} radius={7} />
       {/* dinding belakang, kiri, kanan (menghadap ke dalam) */}
       <Wall w={W} h={H} position={[0, midY, ROOM.z0]} />
       <Wall w={D} h={H} position={[ROOM.x0, midY, midZ]} rotation={[0, Math.PI / 2, 0]} color="#625040" />
@@ -658,7 +669,8 @@ function Room({ tex }) {
         <meshStandardMaterial color="#2a1f19" />
       </mesh>
       {/* jendela di dinding kanan */}
-      <group position={[ROOM.x1 - 0.02, 3.2, -0.5]} rotation-y={-Math.PI / 2}>
+      <OnWall side="right">
+      <group position={[ROOM.x1 - 0.02, FLOOR_Y + 14, -0.5]} rotation-y={-Math.PI / 2} scale={1.5}>
         <mesh>
           <planeGeometry args={[8, 6.2]} />
           <meshBasicMaterial map={tex.sky} toneMapped={false} />
@@ -674,19 +686,79 @@ function Room({ tex }) {
           <meshStandardMaterial color="#e8dccb" roughness={0.6} />
         </mesh>
       </group>
+      </OnWall>
       {/* cahaya senja dari jendela */}
-      <pointLight position={[ROOM.x1 - 2, 3.5, -0.5]} intensity={34} distance={30} decay={1.5} color="#ffb98a" />
+      <pointLight position={[ROOM.x1 - 2, FLOOR_Y + 14, -0.5]} intensity={40} distance={34} decay={1.5} color="#ffb98a" />
       <hemisphereLight args={['#ffd9b5', '#3a2a20', 0.4]} />
-      <Chair />
+      <Chair controls={controls} />
+      {/* perabot */}
+      <OnWall side="left">
+        <Door x={ROOM.x0} z={9} s={2.1} />
+        <LightSwitch x={ROOM.x0} z={2.6} y={12} on={ceilingOn} onToggle={onSwitch} />
+        <ShoeRack x={ROOM.x0} z={18} s={1.6} />
+      </OnWall>
+      <CeilingLamp position={[0, 17, 13]} on={ceilingOn} />
+      <OnWall side="back">
+        <Bookshelf position={[-11.6, 0, -5.6]} s={1.9} />
+        <Frames z={ROOM.z0} />
+      </OnWall>
+      <Fan position={[11.5, 0, 10, -2.3]} s={1.8} />
+      <Sofa position={[0, 0, 17.6]} s={2} />
     </group>
   )
 }
 
-function Chair() {
+// kursi beroda: tahan & geser di lantai
+const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR_Y)
+function Chair({ controls }) {
   const fabric = <meshStandardMaterial color="#2f2b2a" roughness={0.9} />
   const metal = <meshStandardMaterial color="#1c1c1f" metalness={0.6} roughness={0.35} />
+  const g = useRef()
+  const drag = useRef(null) // selisih titik pegang terhadap posisi kursi
+  const hit = useMemo(() => new THREE.Vector3(), [])
+  const onDown = (e) => {
+    e.stopPropagation()
+    if (!e.ray.intersectPlane(FLOOR_PLANE, hit)) return
+    drag.current = { dx: g.current.position.x - hit.x, dz: g.current.position.z - hit.z }
+    e.target.setPointerCapture?.(e.pointerId)
+    if (controls.current) controls.current.enabled = false
+    document.body.style.cursor = 'grabbing'
+  }
+  const onMove = (e) => {
+    if (!drag.current || !e.ray.intersectPlane(FLOOR_PLANE, hit)) return
+    e.stopPropagation()
+    const x = THREE.MathUtils.clamp(hit.x + drag.current.dx, ROOM.x0 + 2.2, ROOM.x1 - 2.2)
+    const z = THREE.MathUtils.clamp(hit.z + drag.current.dz, 4.2, 10.5)
+    const p = g.current.position
+    // kursi sedikit berputar mengikuti arah gerak
+    if (Math.hypot(x - p.x, z - p.z) > 0.01) g.current.rotation.y += (x - p.x) * 0.05
+    p.set(x, FLOOR_Y, z)
+  }
+  const onUp = (e) => {
+    if (!drag.current) return
+    e.stopPropagation()
+    drag.current = null
+    e.target.releasePointerCapture?.(e.pointerId)
+    if (controls.current) controls.current.enabled = true
+    document.body.style.cursor = 'grab'
+  }
   return (
-    <group position={[0.3, FLOOR_Y, 7.2]} rotation-y={0.15}>
+    <group
+      ref={g}
+      position={[0.3, FLOOR_Y, 8]}
+      rotation-y={0.15}
+      scale={1.4}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerOver={(e) => {
+        e.stopPropagation()
+        if (!drag.current) document.body.style.cursor = 'grab'
+      }}
+      onPointerOut={() => {
+        if (!drag.current) document.body.style.cursor = ''
+      }}
+    >
       {/* kaki bintang + roda */}
       {[0, 1, 2, 3, 4].map((i) => {
         const a = (i / 5) * Math.PI * 2
@@ -759,7 +831,7 @@ const LAMP_BASE = [-3.1, 0, -3.1]
 const LAMP_ELBOW = [-2.9, 2.6, -2.7]
 const LAMP_HEAD = [-1.35, 3.5, -1.25]
 const LAMP_AIM = new THREE.Vector3(0.2, 0, 1.5)
-function DeskLamp() {
+function DeskLamp({ on, onToggle }) {
   const light = useRef()
   const head = useRef()
   const { scene } = useThree()
@@ -775,7 +847,7 @@ function DeskLamp() {
     return () => scene.remove(target)
   }, [scene, target])
   return (
-    <group>
+    <group {...clickable(onToggle)}>
       <mesh position={[LAMP_BASE[0], 0.05, LAMP_BASE[2]]} castShadow receiveShadow>
         <cylinderGeometry args={[0.55, 0.6, 0.1, 40]} />
         <meshStandardMaterial color="#2b2622" metalness={0.5} roughness={0.45} />
@@ -794,7 +866,7 @@ function DeskLamp() {
         </mesh>
         <mesh position={[0, 0, 0.32]}>
           <sphereGeometry args={[0.16, 20, 14]} />
-          <meshStandardMaterial color="#fff1d6" emissive="#ffb35c" emissiveIntensity={3} toneMapped={false} />
+          <meshStandardMaterial color="#fff1d6" emissive="#ffb35c" emissiveIntensity={on ? 3 : 0} toneMapped={!on} />
         </mesh>
       </group>
       <spotLight
@@ -802,7 +874,7 @@ function DeskLamp() {
         position={LAMP_HEAD}
         angle={0.62}
         penumbra={0.75}
-        intensity={42}
+        intensity={on ? 42 : 0}
         distance={16}
         decay={1.6}
         color="#ffab5e"
@@ -811,7 +883,7 @@ function DeskLamp() {
         shadow-bias={-0.0006}
       />
       {/* cahaya pantul hangat di sekitar laptop */}
-      <pointLight position={[0, 1.6, 1.2]} intensity={2.2} distance={6} decay={2} color="#ff9e4a" />
+      <pointLight position={[0, 1.6, 1.2]} intensity={on ? 2.2 : 0} distance={6} decay={2} color="#ff9e4a" />
     </group>
   )
 }
@@ -1081,6 +1153,12 @@ export default function Desk({ onEnter, leaving, returning }) {
   const [drawn, setDrawn] = useState(false)
   const ready = !!tex && boardReady && drawn
   const [playing, setPlaying] = useState(false)
+  const [lampOn, setLampOn] = useState(true)
+  const [ceilingOn, setCeilingOn] = useState(true)
+  const flip = (set) => () => {
+    clickSound()
+    set((v) => !v)
+  }
   useEffect(() => loadYouTube(setPlaying), [])
   // ikuti klik pengunjung, bukan status buffering YouTube
   const toggleSong = () => {
@@ -1160,9 +1238,10 @@ export default function Desk({ onEnter, leaving, returning }) {
             shadow-camera-bottom={-11}
             shadow-bias={-0.0004}
           />
-          <DeskLamp />
+          <DeskLamp on={lampOn} onToggle={flip(setLampOn)} />
+          <PirateFigure position={[1.45, 0, -2.75]} rotation={-0.35} />
 
-          <Room tex={tex} />
+          <Room tex={tex} ceilingOn={ceilingOn} onSwitch={flip(setCeilingOn)} controls={controls} />
           <Flat map={tex.mat} size={[10, 6.5]} position={[0, 0.9]} y={0.004} />
           <Laptop tex={tex} anim={anim} busy={busy} onClick={state === 'opened' ? dive : open} hovered={hovered} setHovered={setHovered} />
 
