@@ -8,9 +8,12 @@ import { textureURL, blockIcon } from '../minecraft/textures'
 import { clickSound, unlockAudio } from '../sound'
 import { profile } from '../data'
 import { fetchRecentRepos, prettify } from '../minecraft/github'
-import { duckSound, keySound, mouseSound, lidSound } from './deskSounds'
+import { duckSound, keySound, mouseSound, lidSound, rollSound, bumpSound } from './deskSounds'
 import { Door, LightSwitch, CeilingLamp, Bookshelf, ShoeRack, Frames, Fan, Sofa, FluffyRug, PirateFigure } from './Furniture'
 
+// HP / tablet: kartu grafis lebih lemah & layar lebih redup → cahaya lebih terang, efek berat dimatikan
+const isMobile =
+  typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768)
 const isId = typeof navigator !== 'undefined' && /^id|^ms/i.test(navigator.language || '')
 const TXT = isId
   ? { hint: 'Geser untuk memutar meja · Klik laptop untuk membukanya', open: 'Buka aku', skip: 'Lewati →',
@@ -697,7 +700,7 @@ function Room({ tex, ceilingOn, onSwitch, controls }) {
         <LightSwitch x={ROOM.x0} z={2.6} y={12} on={ceilingOn} onToggle={onSwitch} />
         <ShoeRack x={ROOM.x0} z={18} s={1.6} />
       </OnWall>
-      <CeilingLamp position={[0, 17, 13]} on={ceilingOn} />
+      <CeilingLamp position={[-9.5, 17, 16]} on={ceilingOn} />
       <OnWall side="back">
         <Bookshelf position={[-11.6, 0, -5.6]} s={1.9} />
         <Frames z={ROOM.z0} />
@@ -715,11 +718,104 @@ function Chair({ controls }) {
   const metal = <meshStandardMaterial color="#1c1c1f" metalness={0.6} roughness={0.35} />
   const g = useRef()
   const drag = useRef(null) // selisih titik pegang terhadap posisi kursi
+  const target = useRef(null) // titik tujuan saat ditarik
+  const vel = useRef(new THREE.Vector2())
+  const lastBump = useRef(0)
   const hit = useMemo(() => new THREE.Vector3(), [])
+  const R = 2.3 // jari-jari kaki kursi
+  // penghalang: kotak [x0, x1, z0, z1] dan lingkaran [x, z, r]
+  const boxes = [
+    [-9.2, 9.2, 13.9, 21.5], // sofa
+    [ROOM.x0, ROOM.x0 + 2.8, 14.9, 21.5], // rak sepatu
+  ]
+  const circles = [
+    [12.2, 17.2, 2.1], // kipas
+    [-6.7, 4.2, 0.35], // kaki meja kiri depan
+    [6.7, 4.2, 0.35], // kaki meja kanan depan
+  ]
+  const bump = (n, speed) => {
+    const now = performance.now()
+    if (speed > 2 && now - lastBump.current > 180) {
+      lastBump.current = now
+      bumpSound(speed / 18)
+    }
+  }
+  useFrame((_, dtRaw) => {
+    const dt = Math.min(dtRaw, 1 / 30)
+    const p = g.current.position
+    const v = vel.current
+    if (target.current) {
+      // ikut ke titik tarik dengan pegas
+      v.x += ((target.current.x - p.x) * 14 - v.x) * Math.min(1, dt * 10)
+      v.y += ((target.current.y - p.z) * 14 - v.y) * Math.min(1, dt * 10)
+    } else {
+      // meluncur lalu berhenti (gesekan roda)
+      v.multiplyScalar(Math.exp(-2.6 * dt))
+      if (v.length() < 0.05) v.set(0, 0)
+    }
+    const speed = v.length()
+    // langkah kecil supaya kursi yang cepat tidak menembus penghalang
+    const steps = Math.max(1, Math.ceil((speed * dt) / 0.3))
+    let x = p.x, z = p.z
+    const push = (cx, cz, minDist) => {
+      const dx = x - cx, dz = z - cz
+      const d = Math.hypot(dx, dz)
+      if (d >= minDist || d < 1e-6) return
+      const nx = dx / d, nz = dz / d
+      x = cx + nx * minDist
+      z = cz + nz * minDist
+      const vn = v.x * nx + v.y * nz
+      if (vn < 0) {
+        bump(0, -vn)
+        v.x -= 1.45 * vn * nx
+        v.y -= 1.45 * vn * nz
+      }
+    }
+    for (let i = 0; i < steps; i++) {
+      x += (v.x * dt) / steps
+      z += (v.y * dt) / steps
+      // dinding & tepi depan meja
+      const lim = [ROOM.x0 + R, ROOM.x1 - R, 4.2, ROOM.z1 - R]
+      if (x < lim[0]) { x = lim[0]; bump(0, Math.abs(v.x)); v.x = Math.abs(v.x) * 0.45 }
+      if (x > lim[1]) { x = lim[1]; bump(0, Math.abs(v.x)); v.x = -Math.abs(v.x) * 0.45 }
+      if (z < lim[2]) { z = lim[2]; bump(0, Math.abs(v.y)); v.y = Math.abs(v.y) * 0.45 }
+      if (z > lim[3]) { z = lim[3]; bump(0, Math.abs(v.y)); v.y = -Math.abs(v.y) * 0.45 }
+      for (const [x0, x1, z0, z1] of boxes) {
+        if (x > x0 && x < x1 && z > z0 && z < z1) {
+          // terlanjur di dalam kotak: keluarkan lewat sisi terdekat
+          const pen = [x - x0, x1 - x, z - z0, z1 - z]
+          const k = pen.indexOf(Math.min(...pen))
+          const n = [[-1, 0], [1, 0], [0, -1], [0, 1]][k]
+          x = k === 0 ? x0 - R : k === 1 ? x1 + R : x
+          z = k === 2 ? z0 - R : k === 3 ? z1 + R : z
+          const vn = v.x * n[0] + v.y * n[1]
+          if (vn < 0) {
+            bump(0, -vn)
+            v.x -= 1.45 * vn * n[0]
+            v.y -= 1.45 * vn * n[1]
+          }
+        } else push(THREE.MathUtils.clamp(x, x0, x1), THREE.MathUtils.clamp(z, z0, z1), R)
+      }
+      for (const [cx, cz, r] of circles) push(cx, cz, R + r)
+    }
+    // saat ditarik, titik tujuan juga tidak boleh berada di dalam penghalang
+    if (target.current) {
+      for (const [x0, x1, z0, z1] of boxes) {
+        const t = target.current
+        if (t.x > x0 - R && t.x < x1 + R && t.y > z0 - R && t.y < z1 + R) t.y = Math.min(t.y, z0 - R)
+      }
+    }
+    // kursi sedikit berputar mengikuti gerak
+    g.current.rotation.y += v.x * dt * 0.08
+    p.set(x, FLOOR_Y, z)
+    if (import.meta.env.DEV) window.__chair = { x, z, speed } // untuk pengujian lokal
+    rollSound(drag.current || speed > 0.3 ? speed : 0)
+  })
   const onDown = (e) => {
     e.stopPropagation()
     if (!e.ray.intersectPlane(FLOOR_PLANE, hit)) return
     drag.current = { dx: g.current.position.x - hit.x, dz: g.current.position.z - hit.z }
+    target.current = new THREE.Vector2(g.current.position.x, g.current.position.z)
     e.target.setPointerCapture?.(e.pointerId)
     if (controls.current) controls.current.enabled = false
     document.body.style.cursor = 'grabbing'
@@ -727,17 +823,13 @@ function Chair({ controls }) {
   const onMove = (e) => {
     if (!drag.current || !e.ray.intersectPlane(FLOOR_PLANE, hit)) return
     e.stopPropagation()
-    const x = THREE.MathUtils.clamp(hit.x + drag.current.dx, ROOM.x0 + 2.2, ROOM.x1 - 2.2)
-    const z = THREE.MathUtils.clamp(hit.z + drag.current.dz, 4.2, 10.5)
-    const p = g.current.position
-    // kursi sedikit berputar mengikuti arah gerak
-    if (Math.hypot(x - p.x, z - p.z) > 0.01) g.current.rotation.y += (x - p.x) * 0.05
-    p.set(x, FLOOR_Y, z)
+    target.current.set(hit.x + drag.current.dx, hit.z + drag.current.dz)
   }
   const onUp = (e) => {
     if (!drag.current) return
     e.stopPropagation()
     drag.current = null
+    target.current = null // lepas → kursi meluncur sendiri
     e.target.releasePointerCapture?.(e.pointerId)
     if (controls.current) controls.current.enabled = true
     document.body.style.cursor = 'grab'
@@ -1216,7 +1308,7 @@ export default function Desk({ onEnter, leaving, returning }) {
       {tex && (
         <Canvas shadows dpr={[1, 1.5]} gl={{ antialias: false, powerPreference: 'high-performance' }} camera={{ fov: 38, near: 0.5, far: 260, position: [0, 9.5, 3.2] }}>
           <color attach="background" args={['#17110d']} />
-          <SoftShadows size={14} samples={8} focus={0.6} />
+          {!isMobile && <SoftShadows size={14} samples={8} focus={0.6} />}
           <Environment resolution={256}>
             <Lightformer form="rect" intensity={0.55} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 8, 1]} />
             {/* cahaya pantul dari segala arah, supaya benda logam tidak gelap saat meja diputar */}
@@ -1226,10 +1318,10 @@ export default function Desk({ onEnter, leaving, returning }) {
             <Lightformer form="rect" intensity={0.3} position={[0, 2, 7]} rotation-y={Math.PI} scale={[10, 3, 1]} />
             <Lightformer form="rect" intensity={0.3} position={[0, 2, -7]} scale={[10, 3, 1]} />
           </Environment>
-          <ambientLight intensity={0.28} />
+          <ambientLight intensity={isMobile ? 0.55 : 0.28} />
           <directionalLight
             position={[5, 11, 4]}
-            intensity={0.75}
+            intensity={isMobile ? 1.15 : 0.75}
             color="#fff1e0"
             castShadow
             shadow-mapSize={[1536, 1536]}
@@ -1278,7 +1370,7 @@ export default function Desk({ onEnter, leaving, returning }) {
           />
           <CameraRig anim={anim} controls={controls} onDone={onAnimDone} />
           <LiteMode on={playing} />
-          {!playing && (
+          {!playing && !isMobile && (
             <EffectComposer multisampling={0} enableNormalPass={false}>
               <N8AO aoRadius={0.5} intensity={1.4} distanceFalloff={1} halfRes />
               <Vignette offset={0.35} darkness={0.35} />

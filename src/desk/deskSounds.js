@@ -63,3 +63,41 @@ export function lidSound() {
   tone('sine', 140, 70, 0.18, 0.25)
   noiseBurst(0.06, 900, 1.5, 0.4)
 }
+
+// kursi beroda: dengung roda (terus berbunyi, keras-pelan mengikuti kecepatan)
+let roll = null
+export function rollSound(speed) {
+  if (!roll && speed < 0.3) return // jangan buat audio sebelum kursi pernah bergerak
+  const c = ac()
+  if (!roll) {
+    const n = c.sampleRate * 2
+    const buf = c.createBuffer(1, n, c.sampleRate)
+    const d = buf.getChannelData(0)
+    let last = 0
+    for (let i = 0; i < n; i++) {
+      last = last * 0.96 + (Math.random() * 2 - 1) * 0.04 // derau "cokelat" yang berat
+      d[i] = last * 6
+    }
+    const src = c.createBufferSource()
+    src.buffer = buf
+    src.loop = true
+    const f = c.createBiquadFilter()
+    f.type = 'lowpass'
+    f.frequency.value = 380
+    const g = c.createGain()
+    g.gain.value = 0
+    src.connect(f).connect(g).connect(c.destination)
+    src.start()
+    roll = { g, f }
+  }
+  const v = Math.min(1, speed / 14)
+  roll.g.gain.setTargetAtTime(v * 0.55, c.currentTime, 0.05)
+  roll.f.frequency.setTargetAtTime(260 + v * 380, c.currentTime, 0.05)
+}
+
+// kursi menabrak sesuatu: "duk"
+export function bumpSound(strength = 1) {
+  const s = Math.min(1, strength)
+  tone('sine', 120, 55, 0.22, 0.35 * s)
+  noiseBurst(0.07, 500, 1.2, 0.6 * s)
+}
